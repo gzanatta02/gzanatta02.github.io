@@ -1,0 +1,8 @@
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "io.github.gzanatta02.twa",
+        "sha256_cert_fingerprints": ["2F:E9:35:98:90:C8:93:29:C3:6A:09:04:91:C5:8F:71:10:D5:15:55:7D:FF:F4:DB:A0:17:F9:42:89:FC:36:16"]
+      }
+    }]
