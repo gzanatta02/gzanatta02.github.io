@@ -1,0 +1,363 @@
+/* UNITUR App — núcleo: acceso, navegación, utilidades */
+(function () {
+  'use strict';
+  var CFG = window.UNITUR_CONFIG || {};
+  var LS = {
+    get: function (k) { try { return JSON.parse(localStorage.getItem('unitur.' + k)); } catch (e) { return null; } },
+    set: function (k, v) { try { localStorage.setItem('unitur.' + k, JSON.stringify(v)); } catch (e) { /* lleno o bloqueado */ } },
+    del: function (k) { try { localStorage.removeItem('unitur.' + k); } catch (e) { } }
+  };
+
+  var App = window.App = {
+    token: LS.get('token'),
+    user: LS.get('user'),
+    meta: LS.get('meta'),
+    rutas: {},
+    datos: {},
+    LS: LS
+  };
+
+  /* ---------- utilidades ---------- */
+  var $ = App.$ = function (sel, el) { return (el || document).querySelector(sel); };
+  App.$$ = function (sel, el) { return Array.prototype.slice.call((el || document).querySelectorAll(sel)); };
+  var esc = App.esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+  App.plata = function (n, dec) {
+    n = Number(n) || 0;
+    var d = dec === undefined ? 2 : dec;
+    return '$ ' + n.toLocaleString('es-AR', { minimumFractionDigits: d, maximumFractionDigits: d });
+  };
+  App.plataCorta = function (n) {
+    n = Number(n) || 0; var a = Math.abs(n);
+    if (a >= 1e9) return '$ ' + (n / 1e9).toLocaleString('es-AR', { maximumFractionDigits: 2 }) + ' mil M';
+    if (a >= 1e6) return '$ ' + (n / 1e6).toLocaleString('es-AR', { maximumFractionDigits: 2 }) + ' M';
+    return App.plata(n, 0);
+  };
+  App.entero = function (n) { return (Number(n) || 0).toLocaleString('es-AR', { maximumFractionDigits: 2 }); };
+  App.fecha = function (iso) { if (!iso) return ''; var p = String(iso).slice(0, 10).split('-'); return p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0] : iso; };
+  App.hoyISO = function () { var d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+  App.dias = function (iso) { return Math.round((new Date(App.hoyISO() + 'T00:00:00') - new Date(String(iso).slice(0, 10) + 'T00:00:00')) / 86400000); };
+  var MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+  App.nombreMes = function (ym) { if (!ym) return ''; var p = ym.split('-'); return MESES[+p[1] - 1] + ' ' + p[0]; };
+  App.nombreMesCorto = function (ym) { var p = ym.split('-'); return MESES[+p[1] - 1].slice(0, 3) + ' ' + p[0].slice(2); };
+  App.norm = function (s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''); };
+  App.titulo = function (s) { return String(s || '').toLowerCase().replace(/(^|\s)\S/g, function (c) { return c.toUpperCase(); }); };
+
+  var ICONOS = {
+    inicio: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/>',
+    cajas: '<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18"/><path d="M7 15h3"/>',
+    cobranzas: '<path d="M4 4h16v16H4z"/><path d="M8 9h8M8 13h8M8 17h5"/>',
+    gastos: '<path d="M12 3v18"/><path d="M17 7.5c0-1.9-2.2-3-5-3s-5 1.1-5 3 2.2 2.7 5 3.5 5 1.6 5 3.5-2.2 3-5 3-5-1.1-5-3"/>',
+    carga: '<path d="M3 7h11v10H3z"/><path d="M14 10h4l3 3v4h-7"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/>',
+    admin: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6"/>',
+    mas: '<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>',
+    refrescar: '<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/>',
+    salir: '<path d="M15 4h4v16h-4"/><path d="M10 16l-4-4 4-4"/><path d="M6 12h11"/>',
+    cerrar: '<path d="M6 6l12 12M18 6 6 18"/>',
+    mas2: '<path d="M12 5v14M5 12h14"/>',
+    lapiz: '<path d="M4 20h4L20 8l-4-4L4 16z"/>',
+    tacho: '<path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/>',
+    subir: '<path d="M12 16V4"/><path d="M7 9l5-5 5 5"/><path d="M4 20h16"/>',
+    imprimir: '<path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M6 14h12v7H6z"/>',
+    atras: '<path d="M15 5l-7 7 7 7"/>',
+    llave: '<circle cx="8" cy="15" r="4"/><path d="M11 12 20 3M16 7l3 3"/>',
+    lista: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>'
+  };
+  App.icono = function (n) { return '<svg class="i" viewBox="0 0 24 24" aria-hidden="true">' + (ICONOS[n] || '') + '</svg>'; };
+
+  var toastT;
+  App.toast = function (msg, err) {
+    var t = $('#toast'); t.textContent = msg; t.className = 'toast show' + (err ? ' err' : '');
+    clearTimeout(toastT); toastT = setTimeout(function () { t.className = 'toast'; }, err ? 4500 : 2800);
+  };
+
+  /** Ventana modal. opts: {titulo, cuerpo (html), botones:[{texto, clase, accion(cerrar, el) }], alAbrir(el)} */
+  App.modal = function (opts) {
+    var m = document.createElement('div');
+    m.className = 'modal';
+    m.innerHTML = '<div class="sheet" role="dialog" aria-modal="true"><header><h3>' + esc(opts.titulo || '') + '</h3><button class="iconbtn" data-x aria-label="Cerrar">' + App.icono('cerrar') + '</button></header><div class="body">' + (opts.cuerpo || '') + '</div>' +
+      (opts.botones && opts.botones.length ? '<footer></footer>' : '') + '</div>';
+    var cerrar = function () { m.remove(); document.removeEventListener('keydown', onKey); };
+    var onKey = function (e) { if (e.key === 'Escape') cerrar(); };
+    document.addEventListener('keydown', onKey);
+    m.addEventListener('click', function (e) { if (e.target === m || e.target.closest('[data-x]')) cerrar(); });
+    var foot = m.querySelector('footer');
+    (opts.botones || []).forEach(function (b) {
+      var bt = document.createElement('button');
+      bt.className = 'btn ' + (b.clase || '');
+      bt.textContent = b.texto;
+      bt.onclick = function () { if (b.accion) b.accion(cerrar, m, bt); else cerrar(); };
+      foot.appendChild(bt);
+    });
+    document.body.appendChild(m);
+    if (opts.alAbrir) opts.alAbrir(m, cerrar);
+    return { el: m, cerrar: cerrar };
+  };
+
+  App.confirmar = function (titulo, texto, si, claseSi) {
+    return new Promise(function (ok) {
+      App.modal({
+        titulo: titulo, cuerpo: '<p class="gray">' + texto + '</p>',
+        botones: [{ texto: 'Cancelar', clase: 'ghost', accion: function (c) { c(); ok(false); } },
+          { texto: si || 'Confirmar', clase: claseSi || '', accion: function (c) { c(); ok(true); } }]
+      });
+    });
+  };
+
+  /* ---------- API ---------- */
+  App.api = function (accion, datos) {
+    if (!CFG.API_URL || /PEGAR_ACA/.test(CFG.API_URL)) {
+      return Promise.reject(new Error('Falta configurar la dirección del backend en config.js (paso 3 de la guía).'));
+    }
+    var cuerpo = Object.assign({ accion: accion, token: App.token }, datos || {});
+    return fetch(CFG.API_URL, { method: 'POST', body: JSON.stringify(cuerpo), redirect: 'follow' })
+      .then(function (r) {
+        if (!r.ok) throw new Error('El servidor respondió con error ' + r.status + '.');
+        return r.json();
+      }, function () { throw Object.assign(new Error('Sin conexión. Revisá internet e intentá de nuevo.'), { offline: true }); })
+      .then(function (res) {
+        if (res && res.ok) return res;
+        var e = new Error((res && res.error) || 'Error desconocido.');
+        e.code = res && res.code;
+        if (e.code === 'auth') { App.salir(true); }
+        if (e.code === 'cambiar_clave') { App.user && (App.user.cambiarClave = true); App.pantallaCambiarClave(true); }
+        throw e;
+      });
+  };
+
+  /** Lee datos de una sección: muestra lo guardado al instante y actualiza en segundo plano. */
+  App.cargar = function (clave, accion, alTener, opts) {
+    opts = opts || {};
+    var lsKey = 'cache.' + (App.user && App.user.usuario) + '.' + clave;
+    var guardado = App.datos[clave] || LS.get(lsKey);
+    if (guardado && !opts.forzar) { App.datos[clave] = guardado; alTener(guardado, true); }
+    return App.api(accion, opts.params).then(function (res) {
+      App.datos[clave] = res.datos;
+      LS.set(lsKey, res.datos);
+      alTener(res.datos, false);
+      return res.datos;
+    }).catch(function (e) {
+      if (e.code === 'auth' || e.code === 'cambiar_clave') return;
+      if (guardado) App.toast(e.offline ? 'Sin conexión: mostrando los últimos datos guardados.' : e.message, !e.offline);
+      else alTener(null, false, e);
+    });
+  };
+
+  App.puede = function (sec) { return !!(App.user && App.user.secciones.indexOf(sec) >= 0); };
+  App.edita = function (sec) { return !!(App.user && App.user.edita.indexOf(sec) >= 0); };
+  App.esAdmin = function () { return !!(App.user && App.user.rol === 'admin'); };
+
+  /* ---------- acceso ---------- */
+  App.pantallaLogin = function (msg) {
+    document.body.dataset.sec = '';
+    $('#app').innerHTML =
+      '<div class="login"><form id="flogin" autocomplete="on">' +
+      '<div class="logo">U</div><h1>UNITUR</h1><p class="sub">Ingresá con tu usuario y contraseña.</p>' +
+      (msg ? '<div class="err">' + esc(msg) + '</div>' : '') + '<div class="err" id="lerr" hidden></div>' +
+      '<label class="fld">Usuario<input name="usuario" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>' +
+      '<label class="fld">Contraseña<input name="clave" type="password" autocomplete="current-password" required></label>' +
+      '<button class="btn full" type="submit">Ingresar</button>' +
+      '<p class="hint" style="margin-top:16px">¿Olvidaste la contraseña? Pedile al administrador que te la blanquee.</p>' +
+      '</form></div>';
+    var f = $('#flogin');
+    f.usuario.value = LS.get('ultimoUsuario') || '';
+    (f.usuario.value ? f.clave : f.usuario).focus();
+    f.onsubmit = function (e) {
+      e.preventDefault();
+      var b = f.querySelector('button'); b.disabled = true; b.textContent = 'Ingresando…';
+      App.api('login', { usuario: f.usuario.value, clave: f.clave.value }).then(function (res) {
+        App.token = res.token; App.user = res.usuario; App.meta = res.meta;
+        LS.set('token', res.token); LS.set('user', res.usuario); LS.set('meta', res.meta); LS.set('ultimoUsuario', res.usuario.usuario);
+        if (res.usuario.cambiarClave) App.pantallaCambiarClave(true);
+        else { location.hash = '#/inicio'; App.armar(); }
+      }).catch(function (err) {
+        var le = $('#lerr'); le.hidden = false; le.textContent = err.message;
+        b.disabled = false; b.textContent = 'Ingresar';
+      });
+    };
+  };
+
+  App.pantallaCambiarClave = function (obligatorio) {
+    var html = '<form id="fclave">' +
+      (obligatorio ? '<p class="gray" style="margin-top:0">Por seguridad, elegí una contraseña nueva antes de seguir. Tiene que tener al menos 8 caracteres, con letras y números.</p>' : '') +
+      '<div class="err" id="cerr" hidden></div>' +
+      '<label class="fld">Contraseña actual' + (obligatorio ? ' (la temporal)' : '') + '<input name="actual" type="password" autocomplete="current-password" required></label>' +
+      '<label class="fld">Contraseña nueva<input name="nueva" type="password" autocomplete="new-password" minlength="8" required></label>' +
+      '<label class="fld">Repetí la nueva<input name="rep" type="password" autocomplete="new-password" required></label></form>';
+    var m = App.modal({
+      titulo: 'Cambiar contraseña', cuerpo: html,
+      botones: (obligatorio ? [{ texto: 'Salir', clase: 'ghost', accion: function (c) { c(); App.salir(); } }] : [{ texto: 'Cancelar', clase: 'ghost' }]).concat([{
+        texto: 'Guardar', accion: function (cerrar, el, bt) {
+          var f = $('#fclave', el), ce = $('#cerr', el);
+          ce.hidden = true;
+          if (f.nueva.value !== f.rep.value) { ce.hidden = false; ce.textContent = 'Las dos contraseñas nuevas no coinciden.'; return; }
+          bt.disabled = true;
+          App.api('cambiarClave', { actual: f.actual.value, nueva: f.nueva.value }).then(function (res) {
+            App.user = res.usuario; App.meta = res.meta; LS.set('user', res.usuario); LS.set('meta', res.meta);
+            cerrar(); App.toast('Contraseña actualizada.');
+            if (obligatorio) { location.hash = '#/inicio'; App.armar(); }
+          }).catch(function (e) { ce.hidden = false; ce.textContent = e.message; bt.disabled = false; });
+        }
+      }])
+    });
+    if (obligatorio) { m.el.onclick = null; var x = m.el.querySelector('[data-x]'); if (x) x.remove(); }
+    setTimeout(function () { var i = m.el.querySelector('input'); if (i) i.focus(); }, 50);
+  };
+
+  App.salir = function (vencida) {
+    var t = App.token;
+    if (t && !vencida) App.api('logout').catch(function () { });
+    App.token = null; App.user = null; App.datos = {};
+    LS.del('token'); LS.del('user');
+    try { Object.keys(localStorage).forEach(function (k) { if (k.indexOf('unitur.cache.') === 0) localStorage.removeItem(k); }); } catch (e) { }
+    App.$$('.modal').forEach(function (m) { m.remove(); });
+    App.pantallaLogin(vencida ? 'Tu sesión venció. Volvé a ingresar.' : '');
+  };
+
+  /* ---------- estructura y navegación ---------- */
+  var NAV = [
+    { r: 'inicio', t: 'Inicio', i: 'inicio' },
+    { r: 'cajas', t: 'Cajas', i: 'cajas', sec: 'cajas' },
+    { r: 'cobranzas', t: 'Cobranzas', i: 'cobranzas', sec: 'cobranzas' },
+    { r: 'gastos', t: 'Gastos', i: 'gastos', sec: 'gastos', largo: 'Gastos por socio y sociedad' },
+    { r: 'carga', t: 'Carga', i: 'carga', sec: 'carga', largo: 'Planilla de carga' }
+  ];
+  var NAV_ADMIN = [
+    { r: 'admin/usuarios', t: 'Usuarios', i: 'admin' },
+    { r: 'admin/importar', t: 'Cargar datos', i: 'subir' },
+    { r: 'admin/actividad', t: 'Actividad', i: 'lista' }
+  ];
+
+  App.navPermitida = function () { return NAV.filter(function (n) { return !n.sec || App.puede(n.sec); }); };
+
+  App.armar = function () {
+    if (!App.token || !App.user) return App.pantallaLogin();
+    var items = App.navPermitida();
+    var side = items.map(function (n) { return '<a href="#/' + n.r + '" data-r="' + n.r + '">' + App.icono(n.i) + (n.largo || n.t) + '</a>'; }).join('');
+    if (App.esAdmin()) side += '<div class="sep"></div><div class="lbl">Administración</div>' + NAV_ADMIN.map(function (n) { return '<a href="#/' + n.r + '" data-r="' + n.r + '">' + App.icono(n.i) + n.t + '</a>'; }).join('');
+    side += '<div class="sep"></div><a href="#/perfil" data-r="perfil">' + App.icono('llave') + 'Mi cuenta</a>';
+    var bot = items.slice(0, 4).map(function (n) { return '<a href="#/' + n.r + '" data-r="' + n.r + '"><span class="pill">' + App.icono(n.i) + '</span>' + n.t + '</a>'; }).join('');
+    var resto = items.slice(4).length || App.esAdmin();
+    bot += '<a href="#/' + (resto ? 'mas' : 'perfil') + '" data-r="' + (resto ? 'mas' : 'perfil') + '"><span class="pill">' + App.icono(resto ? 'mas' : 'admin') + '</span>' + (resto ? 'Más' : 'Cuenta') + '</a>';
+    $('#app').innerHTML =
+      '<header class="top"><div class="toprow"><a href="#/inicio" style="text-decoration:none;color:inherit;display:flex;align-items:center;gap:10px"><div class="logo">U</div></a>' +
+      '<div class="ttl"><div class="brand">UNITUR</div><small id="subttl"></small></div>' +
+      '<button class="iconbtn" id="brefresh" title="Actualizar datos" aria-label="Actualizar datos">' + App.icono('refrescar') + '</button>' +
+      '<button class="iconbtn" id="bsalir" title="Salir" aria-label="Salir">' + App.icono('salir') + '</button></div></header>' +
+      '<div id="offline" class="offline" hidden>Sin conexión — se muestran los últimos datos guardados</div>' +
+      '<div class="layout"><nav class="sidenav">' + side + '</nav><main id="main"></main></div>' +
+      '<nav class="botnav">' + bot + '</nav>';
+    $('#bsalir').onclick = function () { App.confirmar('Salir', '¿Cerrar la sesión en este dispositivo?', 'Salir').then(function (s) { if (s) App.salir(); }); };
+    $('#brefresh').onclick = function () { App.datos = {}; App.ir(true); };
+    App.ir();
+  };
+
+  App.ruta = function (nombre, fn) { App.rutas[nombre] = fn; };
+
+  App.ir = function (forzar) {
+    if (!App.token || !App.user) return App.pantallaLogin();
+    var h = (location.hash || '#/inicio').replace(/^#\//, '');
+    var partes = h.split('/');
+    var nombre = partes[0], params = partes.slice(1).map(decodeURIComponent);
+    if (nombre === 'admin') { nombre = 'admin/' + (params.shift() || 'usuarios'); }
+    var fn = App.rutas[nombre];
+    var sec = { cajas: 'cajas', cobranzas: 'cobranzas', gastos: 'gastos', carga: 'carga' }[nombre];
+    if (!fn || (sec && !App.puede(sec)) || (nombre.indexOf('admin/') === 0 && !App.esAdmin())) { location.hash = '#/inicio'; return; }
+    document.body.dataset.sec = sec || (nombre.indexOf('admin') === 0 ? 'admin' : '');
+    var extra = App.navPermitida().slice(4).map(function (n) { return n.r; });
+    var enMas = nombre === 'mas' || nombre === 'perfil' || nombre.indexOf('admin/') === 0 || extra.indexOf(nombre) >= 0;
+    App.$$('.sidenav a').forEach(function (a) { a.classList.toggle('on', a.dataset.r === nombre); });
+    App.$$('.botnav a').forEach(function (a) { var r = a.dataset.r; a.classList.toggle('on', r === nombre || ((r === 'mas' || r === 'perfil') && enMas)); });
+    var sub = $('#subttl'); if (sub) sub.textContent = App.user.nombre;
+    var main = $('#main');
+    main.innerHTML = '<div class="spin"></div>';
+    window.scrollTo(0, 0);
+    try { fn(main, params, !!forzar); } catch (e) { console.error(e); main.innerHTML = '<div class="card empty">Algo salió mal al mostrar esta pantalla.<br><small>' + esc(e.message) + '</small></div>'; }
+  };
+
+  App.errorEn = function (main, e) {
+    main.innerHTML = '<div class="card empty"><b>No se pudieron leer los datos.</b><br>' + esc(e && e.message || '') + '<br><br><button class="btn sec sm" onclick="App.ir(true)">Reintentar</button></div>';
+  };
+
+  /* ---------- Inicio ---------- */
+  App.ruta('inicio', function (main, p, forzar) {
+    var u = App.user;
+    var hora = new Date().getHours();
+    var saludo = hora < 12 ? 'Buen día' : hora < 20 ? 'Buenas tardes' : 'Buenas noches';
+    var pintar = function (d) {
+      d = d || {};
+      var html = '<div class="hero"><div class="hello">' + saludo + ', ' + esc(u.nombre.split(' ')[0]) + '</div><h1>UNITUR</h1><p>Panel de gestión — elegí una sección.</p></div><div class="mods">';
+      var num = function (l, v, cls) { return '<div><div class="nl">' + l + '</div><div class="nv ' + (cls || '') + '">' + v + '</div></div>'; };
+      var err = function (x) { return x && x.error ? '<div class="hint">No se pudo leer: ' + esc(x.error) + '</div>' : ''; };
+      if (App.puede('cajas')) {
+        var c = d.cajas || {}, s = (c.saldos || []);
+        var tot = s.reduce(function (a, x) { return a + x.saldo; }, 0);
+        html += '<a class="mod cajas" href="#/cajas"><h3><i></i>Cajas</h3><div class="d">Saldos y movimientos de efectivo, Mercado Pago, BBVA y cheques.</div>' + err(c) +
+          '<div class="nums">' + num('Saldo en cajas', c.saldos ? App.plataCorta(tot) : '—') + num('Cheques en cartera', c.saldos ? App.plataCorta(c.cheques) + ' <span class="hint">(' + c.nCheques + ')</span>' : '—') + '</div><div class="go">Ver cajas →</div></a>';
+      }
+      if (App.puede('cobranzas')) {
+        var k = d.cobranzas || {};
+        html += '<a class="mod cobranzas" href="#/cobranzas"><h3><i></i>Cobranzas</h3><div class="d">Facturas pendientes de cobro por vendedor.</div>' + err(k) +
+          '<div class="nums">' + num('Saldo a cobrar', k.total != null ? App.plataCorta(k.total) : '—') + num('Con más de 30 días', k.mas30 != null ? App.plataCorta(k.mas30) : '—', 'wrn') + '</div><div class="go">Ver cobranzas →</div></a>';
+      }
+      if (App.puede('gastos')) {
+        var g = d.gastos || {};
+        html += '<a class="mod gastos" href="#/gastos"><h3><i></i>Gastos por socio y sociedad</h3><div class="d">Retiros de socios y gastos de cada sociedad' + (g.mes ? ' — ' + App.nombreMes(g.mes) : '') + '.</div>' + err(g) +
+          '<div class="nums">' + num('Total del mes', g.total != null ? App.plataCorta(g.total) : '—') + num('Retiros de socios', g.socios != null ? App.plataCorta(g.socios) : '—') + '</div><div class="go">Ver gastos →</div></a>';
+      }
+      if (App.puede('carga')) {
+        var pc = d.carga || {};
+        html += '<a class="mod carga" href="#/carga"><h3><i></i>Planilla de carga</h3><div class="d">Despachos: pedidos por cliente, transporte y resumen por producto.</div>' + err(pc) +
+          '<div class="nums">' + num('Planillas guardadas', pc.cantidad != null ? pc.cantidad : '—') + num('Última', pc.ultima ? 'N° ' + esc(pc.ultima) : '—') + '</div><div class="go">' + (App.edita('carga') ? 'Ver o cargar planillas →' : 'Ver planillas →') + '</div></a>';
+      }
+      if (App.esAdmin()) {
+        html += '<a class="mod admin" href="#/admin/usuarios"><h3><i></i>Administración</h3><div class="d">Usuarios y permisos, subir Excel de Tango y registro de actividad.</div><div class="go">Administrar →</div></a>';
+      }
+      html += '</div>';
+      if (!u.secciones.length && !App.esAdmin()) html += '<div class="card empty" style="margin-top:14px">Tu usuario todavía no tiene secciones asignadas. Pedile acceso al administrador.</div>';
+      main.innerHTML = html;
+    };
+    pintar(App.datos.resumen);
+    App.cargar('resumen', 'resumen', function (d) { if (location.hash.replace(/^#\//, '') === 'inicio' || !location.hash || location.hash === '#/') pintar(d); }, { forzar: forzar });
+  });
+
+  /* ---------- Más (celular) ---------- */
+  App.ruta('mas', function (main) {
+    var items = App.navPermitida().slice(4);
+    var html = '<div class="ph"><div><h1>Más</h1></div></div><div class="card list">';
+    items.forEach(function (n) { html += '<a class="row click" style="text-decoration:none;color:inherit" href="#/' + n.r + '"><span class="t">' + (n.largo || n.t) + '</span><span class="a gray">›</span></a>'; });
+    if (App.esAdmin()) NAV_ADMIN.forEach(function (n) { html += '<a class="row click" style="text-decoration:none;color:inherit" href="#/' + n.r + '"><span class="t">' + n.t + ' <span class="tag">admin</span></span><span class="a gray">›</span></a>'; });
+    html += '<a class="row click" style="text-decoration:none;color:inherit" href="#/perfil"><span class="t">Mi cuenta</span><span class="a gray">›</span></a></div>';
+    main.innerHTML = html;
+  });
+
+  /* ---------- Mi cuenta ---------- */
+  App.ruta('perfil', function (main) {
+    var u = App.user, m = App.meta || { secciones: {} };
+    var secs = u.secciones.map(function (s) { return '<span class="tag a">' + esc(m.secciones[s] || s) + (u.edita.indexOf(s) >= 0 ? ' · edita' : '') + '</span>'; }).join(' ');
+    main.innerHTML = '<div class="ph"><div><h1>Mi cuenta</h1><div class="sub">' + esc(u.nombre) + ' · usuario <b>' + esc(u.usuario) + '</b>' + (u.rol === 'admin' ? ' · administrador' : '') + '</div></div></div>' +
+      '<div class="card pad"><div class="blk">Secciones a las que tenés acceso</div><div style="display:flex;gap:6px;flex-wrap:wrap">' + (secs || '<span class="gray">Ninguna</span>') + '</div>' +
+      (u.secciones.indexOf('gastos') >= 0 ? '<div class="blk" style="margin-top:14px">Socios y sociedades que ves en Gastos</div><div style="display:flex;gap:6px;flex-wrap:wrap">' + u.entidades.map(function (e) { return '<span class="tag">' + esc(e) + '</span>'; }).join(' ') + '</div>' : '') +
+      '</div><div style="display:flex;gap:10px;margin-top:16px;flex-wrap:wrap"><button class="btn sec" id="bcl">Cambiar contraseña</button><button class="btn danger" id="bout">Cerrar sesión</button></div>' +
+      '<p class="stamp">Versión de la app: ' + esc(App.VERSION) + '</p>';
+    $('#bcl').onclick = function () { App.pantallaCambiarClave(false); };
+    $('#bout').onclick = function () { App.salir(); };
+  });
+
+  /* ---------- arranque ---------- */
+  App.VERSION = '1.0.0';
+  App.iniciar = function () {
+    window.addEventListener('hashchange', function () { App.ir(); });
+    window.addEventListener('online', function () { var o = $('#offline'); if (o) o.hidden = true; });
+    window.addEventListener('offline', function () { var o = $('#offline'); if (o) o.hidden = false; });
+    if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(function () { });
+    if (!App.token) return App.pantallaLogin();
+    App.armar();
+    // Validar sesión y traer permisos actualizados
+    App.api('yo').then(function (res) {
+      var antes = JSON.stringify(App.user);
+      App.user = res.usuario; App.meta = res.meta; LS.set('user', res.usuario); LS.set('meta', res.meta);
+      if (res.usuario.cambiarClave) App.pantallaCambiarClave(true);
+      else if (antes !== JSON.stringify(res.usuario)) App.armar();
+    }).catch(function () { });
+  };
+})();
