@@ -34,7 +34,7 @@ a{color:var(--acc)}
 .hint{font-size:12.5px;color:var(--gray)}
 
 /* ---------- Botones ---------- */
-.btn{border:0;border-radius:999px;padding:11px 18px;font-weight:700;cursor:pointer;background:var(--acc);color:#fff;display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap}
+.btn{text-decoration:none;border:0;border-radius:999px;padding:11px 18px;font-weight:700;cursor:pointer;background:var(--acc);color:#fff;display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap}
 .btn:disabled{opacity:.55;cursor:default}
 .btn.full{width:100%}
 .btn.sec{background:#fff;color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc2)}

@@ -307,7 +307,7 @@
       if (App.puede('carga')) {
         var pc = d.carga || {};
         html += '<a class="mod carga" href="#/carga"><h3><i></i>Planilla de carga</h3><div class="d">Despachos: pedidos por cliente, transporte y resumen por producto.</div>' + err(pc) +
-          '<div class="nums">' + num('Planillas guardadas', pc.cantidad != null ? pc.cantidad : '—') + num('Última', pc.ultima ? 'N° ' + esc(pc.ultima) : '—') + '</div><div class="go">' + (App.edita('carga') ? 'Ver o cargar planillas →' : 'Ver planillas →') + '</div></a>';
+          '<div class="nums">' + num('Pendientes de factura', pc.pendientes != null ? pc.pendientes : '—', pc.pendientes ? 'wrn' : '') + num('Última', pc.ultima ? 'N° ' + esc(pc.ultima) : '—') + '</div><div class="go">' + (App.edita('carga') ? 'Ver o cargar planillas →' : 'Ver planillas →') + '</div></a>';
       }
       if (App.esAdmin()) {
         html += '<a class="mod admin" href="#/admin/usuarios"><h3><i></i>Administración</h3><div class="d">Usuarios y permisos, subir Excel de Tango y registro de actividad.</div><div class="go">Administrar →</div></a>';
@@ -344,7 +344,7 @@
   });
 
   /* ---------- arranque ---------- */
-  App.VERSION = '1.0.0';
+  App.VERSION = '1.1.0';
   App.iniciar = function () {
     window.addEventListener('hashchange', function () { App.ir(); });
     window.addEventListener('online', function () { var o = $('#offline'); if (o) o.hidden = true; });

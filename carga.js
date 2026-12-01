@@ -3,6 +3,7 @@
   'use strict';
   var esc = App.esc, $ = App.$;
   var MAX_CLI = 9;
+  var filtro = 'todas';
 
   App.ruta('carga', function (main, p, forzar) {
     var modo = p[0] || '';
@@ -49,38 +50,48 @@
     return { subtotal: sub, iva: iva, total: sub + iva + perc, cajas: cajas, bruto: bruto };
   }
   function calcPlanilla(pl) {
-    var t = 0, cj = 0, prod = {};
+    var t = 0, cj = 0, pal = 0, prod = {};
     pl.clientes.forEach(function (c) {
       var x = calcCliente(c); t += x.total; cj += x.cajas;
       c.items.forEach(function (it) {
         var k = it.cod; var p = prod[k] = prod[k] || { cod: it.cod, nombre: it.nombre, cajas: 0, unidades: 0, total: 0 };
         p.cajas += Number(it.cajas) || 0; p.unidades += Number(it.unidades) || 0; p.total += (Number(it.cajas) || 0) * (Number(it.precio) || 0);
+        if (it.cpp) pal += (Number(it.cajas) || 0) / it.cpp;
       });
     });
-    return { total: t, cajas: cj, productos: Object.keys(prod).map(function (k) { return prod[k]; }).sort(function (a, b) { return b.cajas - a.cajas; }) };
+    return { total: t, cajas: cj, paletas: pal, productos: Object.keys(prod).map(function (k) { return prod[k]; }).sort(function (a, b) { return b.cajas - a.cajas; }) };
   }
 
   /* ---------- listado ---------- */
   function listado(main, d) {
     var ed = App.edita('carga');
-    var html = '<div class="ph"><div><h1>Planilla de carga</h1><div class="sub">' + d.planillas.length + ' planillas guardadas</div></div>' +
-      (ed ? '<div class="acts"><a class="btn" href="#/carga/nueva">' + App.icono('mas2') + 'Nueva planilla</a></div>' : '') + '</div>';
-    if (!d.planillas.length) html += '<div class="card empty">Todavía no hay planillas guardadas.' + (ed ? '<br><br><a class="btn sm" href="#/carga/nueva">Cargar la primera</a>' : '') + '</div>';
-    else html += '<div class="card list">' + d.planillas.map(function (pl) {
+    var pend = d.planillas.filter(function (p) { return !p.facturada; });
+    var montoPend = pend.reduce(function (a, p) { return a + calcPlanilla(p).total; }, 0);
+    var lista = d.planillas.filter(function (p) { return filtro === 'todas' || (filtro === 'pend' ? !p.facturada : p.facturada); });
+    var html = '<div class="ph"><div><h1>Planilla de carga</h1><div class="sub">' + d.planillas.length + ' planillas guardadas · próxima N° ' + esc(d.siguiente) + '</div></div>' +
+      (ed ? '<div class="acts"><a class="btn" href="#/carga/nueva">' + App.icono('mas2') + 'Nueva planilla</a></div>' : '') + '</div>' +
+      '<div class="kpis"><div class="kpi w"><div class="l">Pendientes de factura</div><div class="v">' + pend.length + ' planilla' + (pend.length === 1 ? '' : 's') + '</div><div class="s">' + App.plata(montoPend) + '</div></div>' +
+      '<div class="kpi g"><div class="l">Facturadas</div><div class="v">' + (d.planillas.length - pend.length) + '</div></div></div>' +
+      '<div class="chips" id="pfil">' + [['todas', 'Todas', d.planillas.length], ['pend', 'Pendientes', pend.length], ['fact', 'Facturadas', d.planillas.length - pend.length]].map(function (x) {
+        return '<button class="chip ' + (filtro === x[0] ? 'on' : '') + '" data-f="' + x[0] + '">' + x[1] + '<span class="n">' + x[2] + '</span></button>'; }).join('') + '</div>';
+    if (!lista.length) html += '<div class="card empty">' + (d.planillas.length ? 'No hay planillas en este filtro.' : 'Todavía no hay planillas guardadas.') + (ed && !d.planillas.length ? '<br><br><a class="btn sm" href="#/carga/nueva">Cargar la primera</a>' : '') + '</div>';
+    else html += '<div class="card list">' + lista.map(function (pl) {
       var c = calcPlanilla(pl);
-      return '<a class="row click" style="text-decoration:none;color:inherit" href="#/carga/ver/' + encodeURIComponent(pl.numero) + '"><div class="t">Planilla N° ' + esc(pl.numero) + '</div><div class="a">' + App.plata(c.total) + '</div>' +
-        '<div class="m"><span>' + App.fecha(pl.fecha) + '</span><span>' + esc(pl.vendedor || 'Sin vendedor') + '</span><span>' + esc(pl.transporte || 'Sin transporte') + '</span><span>' + pl.clientes.length + ' cliente' + (pl.clientes.length > 1 ? 's' : '') + ' · ' + App.entero(c.cajas) + ' cajas</span></div></a>';
+      var nombres = pl.clientes.map(function (x) { return x.razon || x.cod; }).join(', ');
+      return '<a class="row click ' + (pl.facturada ? '' : 'old') + '" style="text-decoration:none;color:inherit" href="#/carga/ver/' + encodeURIComponent(pl.numero) + '"><div class="t">N° ' + esc(pl.numero) + ' · ' + esc(nombres) + '</div><div class="a">' + App.plata(c.total) + '</div>' +
+        '<div class="m"><span class="tag ' + (pl.facturada ? 'ok' : 'w') + '">' + (pl.facturada ? 'Facturada' : 'Pendiente') + '</span><span>' + App.fecha(pl.fecha) + '</span><span>' + esc(pl.vendedor || 'Sin vendedor') + '</span>' + (pl.transporte ? '<span>' + esc(pl.transporte) + '</span>' : '') + '<span>' + App.entero(c.cajas) + ' cajas</span></div></a>';
     }).join('') + '</div>';
     main.innerHTML = html;
+    App.$$('#pfil .chip', main).forEach(function (b) { b.onclick = function () { filtro = b.dataset.f; listado(main, d); }; });
   }
 
   /* ---------- detalle ---------- */
   function detalle(main, pl) {
     var c = calcPlanilla(pl), ed = App.edita('carga');
-    var html = '<div class="ph"><div><h1>Planilla N° ' + esc(pl.numero) + '</h1><div class="sub">' + App.fecha(pl.fecha) + ' · ' + esc(pl.vendedor || 'Sin vendedor') + ' · ' + esc(pl.transporte || 'Sin transporte') + '</div></div>' +
+    var html = '<div class="ph"><div><h1>Planilla N° ' + esc(pl.numero) + ' <span class="tag ' + (pl.facturada ? 'ok' : 'w') + '" style="font-size:12px">' + (pl.facturada ? 'Facturada' : 'Pendiente de factura') + '</span></h1><div class="sub">' + App.fecha(pl.fecha) + ' · ' + esc(pl.vendedor || 'Sin vendedor') + ' · ' + esc(pl.transporte || 'Sin transporte') + '</div></div>' +
       '<div class="acts noprint"><a class="btn ghost sm" href="#/carga">' + App.icono('atras') + 'Volver</a><button class="btn sec sm" onclick="window.print()">' + App.icono('imprimir') + 'Imprimir / PDF</button>' +
-      (ed ? '<a class="btn sec sm" href="#/carga/editar/' + encodeURIComponent(pl.numero) + '">' + App.icono('lapiz') + 'Editar</a><button class="btn danger sm" id="pborrar">' + App.icono('tacho') + 'Borrar</button>' : '') + '</div></div>' +
-      '<div class="kpis"><div class="kpi"><div class="l">Monto total de mercadería</div><div class="v">' + App.plata(c.total) + '</div></div><div class="kpi"><div class="l">Cajas</div><div class="v">' + App.entero(c.cajas) + '</div></div><div class="kpi"><div class="l">Clientes</div><div class="v">' + pl.clientes.length + '</div></div></div>' +
+      (ed ? '<button class="btn sm ' + (pl.facturada ? 'sec' : '') + '" id="pfact">' + (pl.facturada ? 'Marcar pendiente' : '✓ Marcar facturada') + '</button><a class="btn sec sm" href="#/carga/editar/' + encodeURIComponent(pl.numero) + '">' + App.icono('lapiz') + 'Editar</a><button class="btn danger sm" id="pborrar">' + App.icono('tacho') + 'Borrar</button>' : '') + '</div></div>' +
+      '<div class="kpis"><div class="kpi"><div class="l">Monto total de mercadería</div><div class="v">' + App.plata(c.total) + '</div></div><div class="kpi"><div class="l">Cajas</div><div class="v">' + App.entero(c.cajas) + '</div>' + (c.paletas ? '<div class="s">' + c.paletas.toLocaleString('es-AR', { maximumFractionDigits: 2 }) + ' paletas</div>' : '') + '</div><div class="kpi"><div class="l">Clientes</div><div class="v">' + pl.clientes.length + '</div></div></div>' +
       '<section><h2>Resumen detallado por cliente</h2>';
     pl.clientes.forEach(function (cl) {
       var x = calcCliente(cl);
@@ -99,6 +110,15 @@
       '<div class="row tot"><div class="t">Total · ' + App.entero(c.cajas) + ' cajas · ' + App.entero(totU) + ' unid.</div><div class="a">' + App.plata(totP) + '</div></div></div></section>' +
       '<p class="stamp">Cargada por ' + esc(pl.cargo || '—') + (pl.guardada ? ' el ' + App.fecha(pl.guardada) : '') + '. «Total» del resumen por producto = cajas × precio cargado (con IVA si corresponde).</p>';
     main.innerHTML = html;
+    var bf = $('#pfact', main);
+    if (bf) bf.onclick = function () {
+      bf.disabled = true;
+      App.api('carga.facturada', { numero: pl.numero, valor: !pl.facturada }).then(function () {
+        pl.facturada = !pl.facturada; App.datos.resumen = null; App.LS.del('cache.' + App.user.usuario + '.planillas');
+        App.toast(pl.facturada ? 'Planilla ' + pl.numero + ' marcada como facturada.' : 'Planilla ' + pl.numero + ' vuelve a pendiente.');
+        detalle(main, pl);
+      }).catch(function (e) { bf.disabled = false; App.toast(e.message, true); });
+    };
     var bb = $('#pborrar', main);
     if (bb) bb.onclick = function () {
       App.confirmar('Borrar planilla', '¿Borrar la planilla N° ' + esc(pl.numero) + ' con sus ' + pl.clientes.length + ' clientes? No se puede deshacer.', 'Borrar', 'danger').then(function (si) {
@@ -221,7 +241,7 @@
     function guardar(e, reemplazar) {
       var b = $('#pguardar', main);
       var clientes = st.clientes.filter(function (c) { return c.cod; }).map(function (c) {
-        return { cod: c.cod, pedido: c.pedido, oc: c.oc, percIva: numero(c.percIva), percIibb: numero(c.percIibb),
+        return { cod: c.cod, razon: c.razon, localidad: c.localidad, pedido: c.pedido, oc: c.oc, percIva: numero(c.percIva), percIibb: numero(c.percIibb),
           items: c.items.filter(function (it) { return it.cod && numero(it.cajas); }).map(function (it) { return { cod: it.cod, cajas: numero(it.cajas), precio: numero(it.precio), siniva: it.siniva ? 1 : 0 }; }) };
       });
       var falta = st.clientes.filter(function (c) { return !c.cod && c.items.some(function (it) { return it.cod; }); }).length;
