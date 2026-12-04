@@ -3,7 +3,7 @@
   'use strict';
   var esc = App.esc, $ = App.$;
   var st = { caja: null, per: 'mes', desde: '', hasta: '', q: '', n: 150 };
-  var NOMBRES = { 'EFECTIVO': 'Efectivo', 'EFECTIVO TURISMO': 'Efectivo Turismo', 'MERCADO PAGO': 'Mercado Pago' };
+  var NOMBRES = { 'EFECTIVO': 'Efectivo', 'EFECTIVO TURISMO': 'Efectivo Turismo', 'MERCADO PAGO': 'Mercado Pago', 'MP EN VIVO': 'MP en vivo' };
   var nom = function (h) { return NOMBRES[h] || h; };
 
   App.ruta('cajas', function (main, p, forzar) {
@@ -39,7 +39,7 @@
       var s = c.movs.length ? c.movs[c.movs.length - 1][6] : 0;
       return '<button class="chip ' + (st.caja === c.hoja ? 'on' : '') + '" data-c="' + esc(c.hoja) + '">' + esc(nom(c.hoja)) + '<span class="n num">' + App.plataCorta(s) + '</span></button>';
     }).join('') + '<button class="chip ' + (st.caja === '__cheques' ? 'on' : '') + '" data-c="__cheques">Cheques<span class="n">' + (d.cheques || []).length + '</span></button>';
-    var tot = cajas.reduce(function (a, c) { return a + (c.movs.length ? c.movs[c.movs.length - 1][6] : 0); }, 0);
+    var tot = cajas.filter(function (c) { return c.hoja !== 'MP EN VIVO'; }).reduce(function (a, c) { return a + (c.movs.length ? c.movs[c.movs.length - 1][6] : 0); }, 0);
     main.innerHTML = '<div class="ph"><div><h1>Cajas</h1><div class="sub">Saldo total en cajas: <b class="num">' + App.plata(tot) + '</b></div></div>' +
       '<div class="acts"><button class="btn sec sm" id="cxls">Excel</button><button class="btn sec sm" id="cpdf">' + App.icono('imprimir') + 'PDF</button></div></div>' +
       '<div class="chips" id="ctabs">' + tabs + '</div><div id="cbody"></div>' +
@@ -89,6 +89,7 @@
       if (lista.length > st.n) html += '<div class="more"><button class="btn sec sm" id="cmas">Ver ' + Math.min(300, lista.length - st.n) + ' más (de ' + lista.length + ')</button></div>';
     }
     el.innerHTML = html;
+    if (caja.hoja === 'MP EN VIVO') avisoMp(el, caja);
     var qi = $('#cq', el);
     qi.oninput = function () { st.q = qi.value; st.n = 150; var pos = qi.selectionStart; pintarCaja(el, caja); var n = $('#cq', el); n.focus(); n.setSelectionRange(pos, pos); };
     $('#cper', el).onchange = function (e) {
@@ -98,6 +99,24 @@
     };
     if ($('#cdesde', el)) { $('#cdesde', el).onchange = function (e) { st.desde = e.target.value; pintarCaja(el, caja); }; $('#chasta', el).onchange = function (e) { st.hasta = e.target.value; pintarCaja(el, caja); }; }
     var bm = $('#cmas', el); if (bm) bm.onclick = function () { st.n += 300; pintarCaja(el, caja); };
+  }
+
+  /* ---------- Mercado Pago automático ---------- */
+  function avisoMp(el, caja) {
+    var s = caja.sync || {};
+    var div = document.createElement('div');
+    div.className = 'card pad'; div.style.marginBottom = '14px';
+    div.style.background = s.error ? 'var(--warnbg)' : '';
+    div.innerHTML = '<b>Extracto automático de Mercado Pago.</b> Se actualiza solo cada 30 minutos (Mercado Pago tarda un rato en armar cada reporte). ' +
+      (s.fecha ? 'Última revisión: ' + new Date(s.fecha).toLocaleString('es-AR') + ' — ' + esc(s.msg || '') + '.' : 'Todavía no hubo ninguna revisión.') +
+      (App.esAdmin() ? ' <button class="btn sec sm" id="mpya" style="margin-left:6px">Revisar ahora</button>' : '');
+    el.insertBefore(div, el.firstChild);
+    var b = $('#mpya', div);
+    if (b) b.onclick = function () {
+      b.disabled = true; b.textContent = 'Revisando…';
+      App.api('admin.mpSincronizar').then(function (r) { App.toast('Mercado Pago: ' + r.datos.msg); App.ir(true); })
+        .catch(function (e) { App.toast(e.message, true); b.disabled = false; b.textContent = 'Revisar ahora'; });
+    };
   }
 
   /* ---------- cheques + BCRA ---------- */

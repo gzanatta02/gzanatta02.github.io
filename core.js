@@ -388,7 +388,7 @@
   };
 
   /* ---------- arranque ---------- */
-  App.VERSION = '1.2.0';
+  App.VERSION = '1.3.0';
   App.iniciar = function () {
     window.addEventListener('hashchange', function () { App.ir(); });
     window.addEventListener('online', function () { var o = $('#offline'); if (o) o.hidden = true; });
