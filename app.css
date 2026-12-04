@@ -234,3 +234,84 @@ select.sel{padding:10px 14px;border:1px solid var(--line);border-radius:999px;ba
   .card{box-shadow:none;border:1px solid #ddd}
   .pcli,.card{break-inside:avoid}
 }
+
+/* ---------- Documentos para imprimir / PDF ---------- */
+#print{display:none}
+@media print{
+  body.imprimiendo > *:not(#print){display:none!important}
+  body.imprimiendo #print{display:block}
+  @page{size:A4;margin:12mm 11mm}
+  #print{font-size:9.5pt;color:#22222e;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  #print *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .pr-head{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #2B2D42;padding-bottom:8px;margin-bottom:12px}
+  .pr-brand{font-weight:800;letter-spacing:.14em;font-size:9pt;color:#6E6A7C}
+  .pr-head h1{margin:2px 0 0;font-size:17pt}
+  .pr-sub{color:#6E6A7C;font-size:10pt}
+  .pr-date{text-align:right;font-size:8pt;color:#6E6A7C}
+  .pr-kpis{display:flex;gap:8px;margin:0 0 12px}
+  .pr-kpis div{flex:1;border:1px solid #ddd;border-radius:6px;padding:6px 9px}
+  .pr-kpis span{display:block;font-size:7.5pt;color:#6E6A7C}.pr-kpis b{font-size:11pt}
+  .pr-h2{font-size:11.5pt;margin:14px 0 6px;break-after:avoid}
+  .pr-tbl{width:100%;border-collapse:collapse;margin-bottom:8px;font-variant-numeric:tabular-nums}
+  .pr-tbl th{background:#EFECFB;text-align:left;font-size:7.5pt;text-transform:uppercase;letter-spacing:.03em;padding:5px 6px}
+  .pr-tbl td{padding:4px 6px;border-bottom:1px solid #eee;font-size:8.5pt;vertical-align:top}
+  .pr-tbl .r{text-align:right;white-space:nowrap}
+  .pr-tbl tr.sub td{background:#F6F3EE;font-weight:700}
+  .pr-tbl tr.tot td{background:#2B2D42;color:#fff;font-weight:700}
+  .pr-tbl tr.old td{background:#FFF0E6}
+  .pr-tbl tr{break-inside:avoid}
+  .pr-break{break-before:page}
+  .pr-note{font-size:7.5pt;color:#6E6A7C;margin-top:10px}
+  .pr-pc .pr-head{border-color:#6b1f2a}
+}
+
+/* ---------- Gráficos de Gastos ---------- */
+.meter{height:6px;border-radius:6px;background:rgba(43,45,66,.08);overflow:hidden;margin-top:6px}
+.meter i{display:block;height:100%;border-radius:6px}
+.reparto{display:grid;grid-template-columns:minmax(180px,260px) 1fr;gap:20px;align-items:center}
+@media(max-width:640px){.reparto{grid-template-columns:1fr}}
+.donawrap{position:relative;max-width:240px;margin:0 auto;width:100%}
+.dona{display:block;width:100%;height:auto}
+.donac{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;pointer-events:none}
+.donac span{font-size:11px;color:var(--gray);text-transform:uppercase;letter-spacing:.06em;max-width:110px}
+.donac b{font-size:20px;font-variant-numeric:tabular-nums}
+.rank{display:flex;flex-direction:column;gap:2px;min-width:0}
+.ri{display:grid;grid-template-columns:10px 30px minmax(0,1fr) auto auto;gap:10px;align-items:center;border:0;background:transparent;padding:8px;border-radius:12px;cursor:pointer;text-align:left;width:100%}
+.ri:hover{background:var(--light)}
+.ri>i{width:10px;height:10px;border-radius:3px}
+.ri .nm{font-weight:600;font-size:13.5px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ri .nm small{display:block;color:var(--muted);font-weight:500;font-size:11px}
+.ri .pc{font-weight:800;font-size:13px;font-variant-numeric:tabular-nums}
+.ri .am{font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap}
+@media(max-width:420px){.ri{grid-template-columns:10px 30px minmax(0,1fr) auto}.ri .am{display:none}}
+.av{width:30px;height:30px;border-radius:50%;display:inline-grid;place-items:center;font-size:11px;font-weight:800;flex:0 0 auto}
+.av.s{background:rgba(29,78,137,.14);color:#1d4e89}.av.c{background:rgba(27,154,170,.16);color:#147884}
+.av.big{width:52px;height:52px;font-size:17px}
+.ficha{display:flex;align-items:center;gap:14px;margin-bottom:14px}
+.leg{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--gray);margin-bottom:6px;align-items:center}
+.leg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.gbar{width:100%;height:auto;display:block}
+.gbar .gv{font-size:11px;fill:var(--ink);font-weight:700}
+.gbar .gl{font-size:11px;fill:var(--gray)}.gbar .gl.sel{fill:var(--ink);font-weight:800}
+.gbar .hit{cursor:pointer}
+.heat{border-collapse:separate;border-spacing:3px;font-size:12px;font-variant-numeric:tabular-nums;width:100%}
+.heat th{font-size:10.5px;color:var(--gray);text-transform:uppercase;font-weight:700;padding:4px 6px;text-align:right;white-space:nowrap}
+.heat td{padding:8px;text-align:right;border-radius:7px;white-space:nowrap}
+.heat td.hn{text-align:left;background:none!important;display:flex;align-items:center;gap:6px;font-weight:600;cursor:pointer;padding-left:0}
+.heat td.hn .av{width:24px;height:24px;font-size:9.5px}
+.heat td.z{color:var(--muted)}
+.heat td.on{box-shadow:inset 0 0 0 2px var(--ink)}
+.heat td.tt{background:var(--light)!important;font-weight:800}
+@media print{
+  .pc-top{background:#6b1f2a;color:#fff;border-radius:8px;padding:12px 16px;display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:10px}
+  .pc-top h1{margin:0;font-size:17pt}.pc-n{font-size:20pt;font-weight:800;text-align:right;line-height:1}.pc-n small{display:block;font-size:8.5pt;font-weight:500;margin-top:4px}
+  .pc-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:6px}
+  .pc-box{border:1px solid #e6dedb;border-radius:8px;padding:8px 11px}
+  .pc-box h3{margin:0 0 5px;font-size:7.5pt;text-transform:uppercase;letter-spacing:.06em;color:#8a7d80}
+  .pc-big{font-size:12pt;font-weight:800;color:#6b1f2a;margin-bottom:3px}
+  .pc-kv{display:grid;grid-template-columns:auto 1fr;gap:2px 8px;font-size:8.5pt}.pc-kv span{color:#7a6d70}
+  .pc-tag{font-size:7pt;color:#9a5a00;background:#fdf1dc;border-radius:3px;padding:0 4px}
+  .pc-tot{margin:10px 0 0 auto;width:270px;border:1px solid #e6dedb;border-radius:8px;overflow:hidden}
+  .pc-tot div{display:flex;justify-content:space-between;padding:5px 10px;border-bottom:1px solid #f0eae8;font-size:9pt}
+  .pc-tot .g{background:#6b1f2a;color:#fff;font-weight:800;font-size:11pt;border:0}
+}

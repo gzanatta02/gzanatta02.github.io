@@ -343,8 +343,52 @@
     $('#bout').onclick = function () { App.salir(); };
   });
 
+  /* ---------- Excel y PDF ---------- */
+  App.cargarXLSX = function () {
+    if (window.XLSX) return Promise.resolve(window.XLSX);
+    return new Promise(function (ok, no) {
+      var sc = document.createElement('script'); sc.src = 'vendor/xlsx.full.min.js';
+      sc.onload = function () { ok(window.XLSX); }; sc.onerror = function () { no(new Error('No se pudo cargar el generador de Excel.')); };
+      document.head.appendChild(sc);
+    });
+  };
+  App.nombreArchivo = function (s) { return String(s).replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim(); };
+  /** hojas: [{nombre, filas: [[...], ...], anchos: [..]}] — la primera fila de cada hoja es el encabezado. */
+  App.excel = function (archivo, hojas) {
+    return App.cargarXLSX().then(function (X) {
+      var wb = X.utils.book_new();
+      hojas.forEach(function (h) {
+        var ws = X.utils.aoa_to_sheet(h.filas);
+        ws['!cols'] = (h.anchos || h.filas[0].map(function (_, i) {
+          return { wch: Math.min(48, Math.max(8, h.filas.slice(0, 200).reduce(function (m, r) { return Math.max(m, String(r[i] == null ? '' : r[i]).length); }, 0) + 2)) };
+        })).map(function (w) { return typeof w === 'number' ? { wch: w } : w; });
+        X.utils.book_append_sheet(wb, ws, App.nombreArchivo(h.nombre).slice(0, 31) || 'Hoja');
+      });
+      X.writeFile(wb, App.nombreArchivo(archivo) + '.xlsx');
+      App.toast('Excel descargado.');
+    }).catch(function (e) { App.toast(e.message, true); });
+  };
+  /** Muestra un documento listo para imprimir o «Guardar como PDF». */
+  App.imprimir = function (titulo, sub, html) {
+    var viejo = document.getElementById('print'); if (viejo) viejo.remove();
+    var d = document.createElement('div'); d.id = 'print';
+    d.innerHTML = '<div class="pr-head"><div><div class="pr-brand">UNITUR</div><h1>' + esc(titulo) + '</h1>' + (sub ? '<div class="pr-sub">' + esc(sub) + '</div>' : '') + '</div><div class="pr-date">Emitido ' + new Date().toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' }) + '<br>' + esc(App.user ? App.user.nombre : '') + '</div></div>' + html;
+    document.body.appendChild(d);
+    document.body.classList.add('imprimiendo');
+    var listo = false;
+    var fin = function () { if (listo) return; listo = true; document.body.classList.remove('imprimiendo'); d.remove(); };
+    window.addEventListener('afterprint', fin, { once: true });
+    var t0 = document.title; document.title = App.nombreArchivo(titulo + (sub ? ' - ' + sub : ''));
+    setTimeout(function () { window.print(); document.title = t0; setTimeout(function () { if (!matchMedia('print').matches) fin(); }, 1500); }, 60);
+  };
+  /** Tabla simple para documentos impresos. cols: [{t, r (derecha)}], filas: [[...]], clases opcionales por fila. */
+  App.tablaPrint = function (cols, filas, clases) {
+    return '<table class="pr-tbl"><thead><tr>' + cols.map(function (c) { return '<th' + (c.r ? ' class="r"' : '') + '>' + esc(c.t) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+      filas.map(function (f, i) { return '<tr class="' + ((clases && clases[i]) || '') + '">' + f.map(function (v, j) { return '<td' + (cols[j] && cols[j].r ? ' class="r"' : '') + '>' + (v == null ? '' : v) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table>';
+  };
+
   /* ---------- arranque ---------- */
-  App.VERSION = '1.1.0';
+  App.VERSION = '1.2.0';
   App.iniciar = function () {
     window.addEventListener('hashchange', function () { App.ir(); });
     window.addEventListener('online', function () { var o = $('#offline'); if (o) o.hidden = true; });

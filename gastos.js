@@ -1,8 +1,10 @@
-/* Gastos por socio y sociedad */
+/* Gastos por socio y sociedad: gráficos, ficha por socio/sociedad, informe PDF y Excel */
 (function () {
   'use strict';
   var esc = App.esc, $ = App.$;
   var st = { mes: null, ent: '', q: '', n: 120 };
+  var COL = ['#5cae84', '#7fb1d6', '#e39d7c', '#a593d4', '#d4b65a', '#58b1aa', '#9aaa86', '#d98aa6', '#8fa3bf', '#c9a27e'];
+  var C_SOCIO = '#1d4e89', C_SOC = '#1b9aaa';
 
   App.ruta('gastos', function (main, p, forzar) {
     App.cargar('gastos', 'gastos', function (d, g, err) {
@@ -12,6 +14,8 @@
   });
 
   var suma = function (l) { return l.reduce(function (a, r) { return a + r.importe; }, 0); };
+  var iniciales = function (e) { return e.replace(/^PEÑA\s+/, '').slice(0, 2); };
+  var pct = function (a, b) { return b ? (a / b * 100).toLocaleString('es-AR', { maximumFractionDigits: 1 }) + ' %' : '—'; };
 
   function filtroEnt(r) {
     if (!st.ent) return true;
@@ -19,7 +23,59 @@
     if (st.ent === '__soc') return r.tipo === 'Sociedad';
     return r.asignado === st.ent;
   }
+  function etiquetaPer() { return st.mes === 'todo' ? 'todos los meses' : App.nombreMes(st.mes); }
 
+  /* ---------- gráficos SVG ---------- */
+  function dona(partes, total, centro) {
+    var R = 90, r = 58, cx = 100, cy = 100, a0 = -Math.PI / 2, svg = '';
+    var pos = partes.filter(function (p) { return p.v > 0; }), tot = pos.reduce(function (a, p) { return a + p.v; }, 0) || 1;
+    if (pos.length === 1) svg = '<circle cx="100" cy="100" r="' + (R + r) / 2 + '" fill="none" stroke="' + pos[0].c + '" stroke-width="' + (R - r) + '"/>';
+    else pos.forEach(function (p) {
+      var a1 = a0 + p.v / tot * Math.PI * 2, big = a1 - a0 > Math.PI ? 1 : 0;
+      var P = function (rad, a) { return (cx + rad * Math.cos(a)).toFixed(2) + ' ' + (cy + rad * Math.sin(a)).toFixed(2); };
+      svg += '<path d="M' + P(R, a0) + ' A' + R + ' ' + R + ' 0 ' + big + ' 1 ' + P(R, a1) + ' L' + P(r, a1) + ' A' + r + ' ' + r + ' 0 ' + big + ' 0 ' + P(r, a0) + 'Z" fill="' + p.c + '" stroke="#fff" stroke-width="1.5"><title>' + esc(p.n) + ': ' + App.plata(p.v, 0) + '</title></path>';
+      a0 = a1;
+    });
+    return '<div class="donawrap"><svg viewBox="0 0 200 200" class="dona">' + svg + '</svg><div class="donac"><span>' + esc(centro || 'Total') + '</span><b>' + App.plataCorta(total) + '</b></div></div>';
+  }
+
+  function barrasMes(meses, series) {
+    // series: [{n, c, v:[...]}] apiladas
+    var W = 640, H = 220, pl = 8, pb = 26, pt = 18, n = meses.length;
+    var tot = meses.map(function (_, i) { return series.reduce(function (a, s) { return a + Math.max(0, s.v[i]); }, 0); });
+    var max = Math.max.apply(null, tot.concat([1]));
+    var bw = (W - pl * 2) / n, g = '';
+    meses.forEach(function (m, i) {
+      var x = pl + i * bw + bw * 0.18, w = bw * 0.64, y = H - pb;
+      series.forEach(function (s) {
+        var h = Math.max(0, s.v[i]) / max * (H - pb - pt);
+        if (h > 0) g += '<rect x="' + x.toFixed(1) + '" y="' + (y - h).toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + h.toFixed(1) + '" rx="3" fill="' + s.c + '"><title>' + esc(App.titulo(App.nombreMes(m))) + ' · ' + esc(s.n) + ': ' + App.plata(s.v[i], 0) + '</title></rect>';
+        y -= h;
+      });
+      g += '<text x="' + (x + w / 2).toFixed(1) + '" y="' + (y - 5).toFixed(1) + '" text-anchor="middle" class="gv">' + App.plataCorta(tot[i]).replace('$ ', '') + '</text>';
+      g += '<text x="' + (x + w / 2).toFixed(1) + '" y="' + (H - 8) + '" text-anchor="middle" class="gl' + (m === st.mes ? ' sel' : '') + '">' + App.nombreMesCorto(m) + '</text>';
+      g += '<rect x="' + (pl + i * bw).toFixed(1) + '" y="0" width="' + bw.toFixed(1) + '" height="' + H + '" fill="transparent" class="hit" data-m="' + m + '"/>';
+    });
+    return '<svg viewBox="0 0 ' + W + ' ' + H + '" class="gbar">' + g + '</svg>';
+  }
+
+  function calor(ents, meses, filas) {
+    var val = {}, max = 0;
+    filas.forEach(function (r) { var k = r.asignado + '|' + r.fecha.slice(0, 7); val[k] = (val[k] || 0) + r.importe; });
+    ents.forEach(function (e) { meses.forEach(function (m) { max = Math.max(max, Math.abs(val[e + '|' + m] || 0)); }); });
+    var html = '<div class="scrollx"><table class="heat"><thead><tr><th></th>' + meses.map(function (m) { return '<th>' + App.nombreMesCorto(m) + '</th>'; }).join('') + '<th>Total</th></tr></thead><tbody>';
+    ents.forEach(function (e) {
+      var t = 0, socio = e.indexOf('PEÑA') === 0;
+      html += '<tr data-e="' + esc(e) + '"><td class="hn"><span class="av ' + (socio ? 's' : 'c') + '">' + esc(iniciales(e)) + '</span>' + esc(App.titulo(e)) + '</td>' + meses.map(function (m) {
+        var v = val[e + '|' + m] || 0; t += v;
+        var a = max ? Math.min(1, Math.abs(v) / max) : 0;
+        return '<td class="' + (v ? '' : 'z') + (m === st.mes ? ' on' : '') + '" style="background:rgba(' + (socio ? '29,78,137' : '27,154,170') + ',' + (0.06 + a * 0.55).toFixed(2) + ')">' + (v ? App.plataCorta(v).replace('$ ', '') : '–') + '</td>';
+      }).join('') + '<td class="tt">' + App.plataCorta(t).replace('$ ', '') + '</td></tr>';
+    });
+    return html + '</tbody></table></div>';
+  }
+
+  /* ---------- pantalla ---------- */
   function pintar(main, d) {
     var filas = d.filas || [];
     var meses = {}; filas.forEach(function (r) { meses[r.fecha.slice(0, 7)] = 1; });
@@ -29,53 +85,63 @@
     var socios = (App.meta.socios || []).filter(function (e) { return ents.indexOf(e) >= 0; });
     var socs = (App.meta.sociedades || []).filter(function (e) { return ents.indexOf(e) >= 0; });
     if (st.ent && st.ent.indexOf('__') !== 0 && ents.indexOf(st.ent) < 0) st.ent = '';
+    var esFicha = st.ent && st.ent.indexOf('__') !== 0;
 
     var delMes = filas.filter(function (r) { return st.mes === 'todo' || r.fecha.slice(0, 7) === st.mes; });
     var sel = delMes.filter(filtroEnt);
     var q = App.norm(st.q);
     var lista = q ? sel.filter(function (r) { return App.norm(r.descripcion + ' ' + r.comprobante + ' ' + r.asignado + ' ' + r.caja).indexOf(q) >= 0; }) : sel;
     var edita = App.edita('gastos');
+    var totMes = suma(delMes);
 
     var chips = '<button class="chip ' + (!st.ent ? 'on' : '') + '" data-e="">Todos</button>';
     if (socios.length && socs.length) chips += '<button class="chip ' + (st.ent === '__socios' ? 'on' : '') + '" data-e="__socios">Socios</button><button class="chip ' + (st.ent === '__soc' ? 'on' : '') + '" data-e="__soc">Sociedades</button>';
     if (ents.length > 1) chips += socios.concat(socs).map(function (e) { return '<button class="chip ' + (st.ent === e ? 'on' : '') + '" data-e="' + esc(e) + '">' + esc(App.titulo(e)) + '</button>'; }).join('');
 
-    var html = '<div class="ph"><div><h1>Gastos</h1><div class="sub">Retiros de socios y gastos de cada sociedad</div></div>' +
-      (edita ? '<div class="acts"><button class="btn" id="gnuevo">' + App.icono('mas2') + 'Nuevo gasto</button></div>' : '') + '</div>' +
+    var html = '<div class="ph"><div><h1>Gastos</h1><div class="sub">Retiros de socios y gastos de cada sociedad</div></div><div class="acts">' +
+      '<button class="btn sec sm" id="ginf">' + App.icono('imprimir') + 'Informe</button><button class="btn sec sm" id="gxls">Excel</button>' +
+      (edita ? '<button class="btn sm" id="gnuevo">' + App.icono('mas2') + 'Nuevo gasto</button>' : '') + '</div></div>' +
       '<div class="tools"><select class="sel" id="gmes">' + lm.map(function (m) { return '<option value="' + m + '"' + (st.mes === m ? ' selected' : '') + '>' + App.titulo(App.nombreMes(m)) + '</option>'; }).join('') +
       '<option value="todo"' + (st.mes === 'todo' ? ' selected' : '') + '>Todos los meses</option></select>' +
       '<input class="search" id="gq" type="search" placeholder="Buscar descripción o comprobante" value="' + esc(st.q) + '"></div>' +
       '<div class="chips" id="gents">' + chips + '</div>';
 
-    var tS = suma(sel.filter(function (r) { return r.tipo === 'Socio'; })), tC = suma(sel.filter(function (r) { return r.tipo === 'Sociedad'; }));
-    html += '<div class="kpis"><div class="kpi"><div class="l">Total ' + (st.mes === 'todo' ? 'acumulado' : App.nombreMes(st.mes)) + '</div><div class="v">' + App.plata(suma(sel)) + '</div><div class="s">' + sel.length + ' movimientos</div></div>' +
-      (socios.length ? '<div class="kpi"><div class="l">Retiros de socios</div><div class="v">' + App.plata(tS) + '</div></div>' : '') +
-      (socs.length ? '<div class="kpi"><div class="l">Gastos de sociedades</div><div class="v">' + App.plata(tC) + '</div></div>' : '') + '</div>';
+    if (esFicha) html += ficha(st.ent, delMes, filas, lm, totMes, socios.indexOf(st.ent) >= 0);
+    else {
+      var tS = suma(sel.filter(function (r) { return r.tipo === 'Socio'; })), tC = suma(sel.filter(function (r) { return r.tipo === 'Sociedad'; }));
+      var t = suma(sel);
+      html += '<div class="kpis"><div class="kpi"><div class="l">Total ' + esc(etiquetaPer()) + '</div><div class="v">' + App.plata(t) + '</div><div class="s">' + sel.length + ' movimientos</div></div>' +
+        (socios.length ? '<div class="kpi"><div class="l">Socios (Peña)</div><div class="v">' + App.plata(tS) + '</div><div class="meter"><i style="width:' + (t ? tS / t * 100 : 0) + '%;background:' + C_SOCIO + '"></i></div><div class="s">' + pct(tS, t) + ' del total</div></div>' : '') +
+        (socs.length ? '<div class="kpi"><div class="l">Sociedades</div><div class="v">' + App.plata(tC) + '</div><div class="meter"><i style="width:' + (t ? tC / t * 100 : 0) + '%;background:' + C_SOC + '"></i></div><div class="s">' + pct(tC, t) + ' del total</div></div>' : '') + '</div>';
 
-    // Totales por socio / sociedad
-    var porEnt = {}; delMes.forEach(function (r) { porEnt[r.asignado] = (porEnt[r.asignado] || 0) + r.importe; });
-    var orden = socios.concat(socs).filter(function (e) { return porEnt[e]; }).sort(function (a, b) { return porEnt[b] - porEnt[a]; });
-    var max = orden.reduce(function (m, e) { return Math.max(m, Math.abs(porEnt[e])); }, 0) || 1;
-    if (orden.length > 1) {
-      html += '<section><h2>Por socio y sociedad</h2><div class="card bars">' + orden.map(function (e) {
-        var esSocio = socios.indexOf(e) >= 0;
-        return '<div class="bar click ' + (esSocio ? 'socio' : '') + (st.ent === e ? ' sel' : '') + '" data-e="' + esc(e) + '"><div class="bl"><span>' + esc(App.titulo(e)) + ' <span class="tag">' + (esSocio ? 'socio' : 'sociedad') + '</span></span><b>' + App.plata(porEnt[e], 0) + '</b></div><div class="bt"><span style="width:' + Math.max(2, Math.abs(porEnt[e]) / max * 100) + '%"></span></div></div>';
-      }).join('') + '</div></section>';
-    }
+      // Dona + ranking
+      var porEnt = {}; delMes.filter(filtroEnt).forEach(function (r) { porEnt[r.asignado] = (porEnt[r.asignado] || 0) + r.importe; });
+      var orden = socios.concat(socs).filter(function (e) { return porEnt[e]; }).sort(function (a, b) { return porEnt[b] - porEnt[a]; });
+      if (orden.length > 1) {
+        var partes = orden.map(function (e, i) { return { n: App.titulo(e), v: porEnt[e], c: COL[i % COL.length] }; });
+        html += '<section><h2>Quién se llevó qué</h2><div class="card pad reparto">' + dona(partes, t, etiquetaPer()) + '<div class="rank">' + orden.map(function (e, i) {
+          var socio = socios.indexOf(e) >= 0;
+          return '<button class="ri" data-e="' + esc(e) + '"><i style="background:' + COL[i % COL.length] + '"></i><span class="av ' + (socio ? 's' : 'c') + '">' + esc(iniciales(e)) + '</span><span class="nm">' + esc(App.titulo(e)) + '<small>' + (socio ? 'socio' : 'sociedad') + '</small></span><span class="pc">' + pct(porEnt[e], t) + '</span><span class="am">' + App.plata(porEnt[e], 0) + '</span></button>';
+        }).join('') + '</div></div></section>';
+      }
 
-    // Evolución mensual del filtro elegido
-    var mm = lm.slice(0, 8).reverse();
-    if (mm.length > 1) {
-      var porMes = mm.map(function (m) { return suma(filas.filter(function (r) { return r.fecha.slice(0, 7) === m && filtroEnt(r); })); });
-      var mx = porMes.reduce(function (a, v) { return Math.max(a, Math.abs(v)); }, 0) || 1;
-      html += '<section><h2>Evolución mensual' + (st.ent ? ' — ' + esc(st.ent === '__socios' ? 'socios' : st.ent === '__soc' ? 'sociedades' : App.titulo(st.ent)) : '') + '</h2><div class="card bars">' + mm.map(function (m, i) {
-        return '<div class="bar click' + (st.mes === m ? ' sel' : '') + '" data-m="' + m + '"><div class="bl"><span>' + App.titulo(App.nombreMes(m)) + '</span><b>' + App.plata(porMes[i], 0) + '</b></div><div class="bt"><span style="width:' + Math.max(2, Math.abs(porMes[i]) / mx * 100) + '%"></span></div></div>';
-      }).join('') + '</div></section>';
+      // Barras por mes apiladas
+      var mm = lm.slice(0, 10).reverse();
+      if (mm.length > 1) {
+        var ser = [];
+        if (socios.length && st.ent !== '__soc') ser.push({ n: 'Socios', c: C_SOCIO, v: mm.map(function (m) { return suma(filas.filter(function (r) { return r.fecha.slice(0, 7) === m && r.tipo === 'Socio' && filtroEnt(r); })); }) });
+        if (socs.length && st.ent !== '__socios') ser.push({ n: 'Sociedades', c: C_SOC, v: mm.map(function (m) { return suma(filas.filter(function (r) { return r.fecha.slice(0, 7) === m && r.tipo === 'Sociedad' && filtroEnt(r); })); }) });
+        html += '<section><h2>Mes a mes</h2><div class="card pad"><div class="leg">' + ser.map(function (s) { return '<span><i style="background:' + s.c + '"></i>' + s.n + '</span>'; }).join('') + '<span class="hint">Tocá un mes para verlo</span></div>' + barrasMes(mm, ser) + '</div></section>';
+      }
+
+      // Mapa de calor
+      var entsH = socios.concat(socs).filter(function (e) { return filas.some(function (r) { return r.asignado === e && filtroEnt(r); }); });
+      if (entsH.length > 1 && mm.length > 1) html += '<section><h2>Mapa por mes</h2><div class="card pad">' + calor(entsH, mm, filas.filter(filtroEnt)) + '<p class="hint">Más intenso = más gasto ese mes. Tocá un nombre para ver su ficha.</p></div></section>';
     }
 
     // Movimientos
     var ord = lista.slice().sort(function (a, b) { return b.fecha.localeCompare(a.fecha) || Number(b.id) - Number(a.id); });
-    html += '<section><h2>Movimientos</h2>';
+    html += '<section><h2>Movimientos' + (esFicha ? ' de ' + esc(App.titulo(st.ent)) : '') + '</h2>';
     if (!ord.length) html += '<div class="card empty">No hay movimientos para este filtro.</div>';
     else {
       html += '<div class="card list">' + ord.slice(0, st.n).map(function (r) {
@@ -88,17 +154,67 @@
     main.innerHTML = html;
 
     $('#gmes', main).onchange = function (e) { st.mes = e.target.value; st.n = 120; pintar(main, d); };
-    App.$$('[data-e]', main).forEach(function (b) { b.onclick = function () { st.ent = st.ent === b.dataset.e && b.classList.contains('bar') ? '' : b.dataset.e; st.n = 120; pintar(main, d); }; });
-    App.$$('.bar[data-m]', main).forEach(function (b) { b.onclick = function () { st.mes = b.dataset.m; pintar(main, d); }; });
+    App.$$('[data-e]', main).forEach(function (b) { b.onclick = function () { st.ent = b.dataset.e; st.n = 120; pintar(main, d); window.scrollTo(0, 0); }; });
+    App.$$('[data-m]', main).forEach(function (b) { b.onclick = function () { st.mes = b.dataset.m; pintar(main, d); }; });
     var qi = $('#gq', main);
     qi.oninput = function () { st.q = qi.value; var pos = qi.selectionStart; pintar(main, d); var n = $('#gq', main); n.focus(); n.setSelectionRange(pos, pos); };
     var bm = $('#gmas', main); if (bm) bm.onclick = function () { st.n += 200; pintar(main, d); };
+    $('#ginf', main).onclick = function () { informe(delMes, socios, socs); };
+    $('#gxls', main).onclick = function () { excel(delMes, socios, socs); };
     if (edita) {
       $('#gnuevo', main).onclick = function () { form(null, d, main); };
       App.$$('.row[data-id]', main).forEach(function (r) {
         r.onclick = function () { form(filas.filter(function (x) { return x.id === r.dataset.id; })[0], d, main); };
       });
     }
+  }
+
+  function ficha(e, delMes, filas, lm, totMes, socio) {
+    var mios = delMes.filter(function (r) { return r.asignado === e; });
+    var t = suma(mios);
+    var porCaja = {}; mios.forEach(function (r) { porCaja[r.caja || 'Sin caja'] = (porCaja[r.caja || 'Sin caja'] || 0) + r.importe; });
+    var cajas = Object.keys(porCaja).sort(function (a, b) { return porCaja[b] - porCaja[a]; });
+    var maxC = cajas.reduce(function (m, c) { return Math.max(m, Math.abs(porCaja[c])); }, 0) || 1;
+    var mm = lm.slice(0, 10).reverse();
+    var serie = [{ n: App.titulo(e), c: socio ? C_SOCIO : C_SOC, v: mm.map(function (m) { return suma(filas.filter(function (r) { return r.asignado === e && r.fecha.slice(0, 7) === m; })); }) }];
+    var prom = mm.length ? serie[0].v.reduce(function (a, v) { return a + v; }, 0) / mm.length : 0;
+    return '<div class="card pad ficha"><span class="av big ' + (socio ? 's' : 'c') + '">' + esc(iniciales(e)) + '</span><div><h2 style="margin:0">' + esc(App.titulo(e)) + '</h2><div class="hint">' + (socio ? 'Socio' : 'Sociedad') + ' · ' + esc(etiquetaPer()) + '</div></div></div>' +
+      '<div class="kpis"><div class="kpi"><div class="l">Gastos ' + esc(etiquetaPer()) + '</div><div class="v">' + App.plata(t) + '</div><div class="s">' + mios.length + ' movimientos</div></div>' +
+      '<div class="kpi"><div class="l">Parte del total del período</div><div class="v">' + pct(t, totMes) + '</div><div class="s">de ' + App.plata(totMes, 0) + '</div></div>' +
+      '<div class="kpi"><div class="l">Promedio mensual</div><div class="v">' + App.plata(prom, 0) + '</div><div class="s">últimos ' + mm.length + ' meses</div></div></div>' +
+      (cajas.length ? '<section><h2>De qué caja salió</h2><div class="card bars">' + cajas.map(function (c) {
+        return '<div class="bar"><div class="bl"><span>' + esc(c) + '</span><b>' + App.plata(porCaja[c], 0) + ' <small class="muted">' + pct(porCaja[c], t) + '</small></b></div><div class="bt"><span style="width:' + Math.max(2, Math.abs(porCaja[c]) / maxC * 100) + '%"></span></div></div>';
+      }).join('') + '</div></section>' : '') +
+      (mm.length > 1 ? '<section><h2>Mes a mes</h2><div class="card pad">' + barrasMes(mm, serie) + '</div></section>' : '');
+  }
+
+  /* ---------- informe PDF y Excel ---------- */
+  function informe(delMes, socios, socs) {
+    var t = suma(delMes);
+    var ents = socios.concat(socs).filter(function (e) { return delMes.some(function (r) { return r.asignado === e; }); });
+    var tS = suma(delMes.filter(function (r) { return r.tipo === 'Socio'; })), tC = t - tS;
+    var html = '<div class="pr-kpis"><div><span>Total</span><b>' + App.plata(t) + '</b></div><div><span>Socios</span><b>' + App.plata(tS) + '</b></div><div><span>Sociedades</span><b>' + App.plata(tC) + '</b></div><div><span>Movimientos</span><b>' + delMes.length + '</b></div></div>' +
+      '<div class="pr-h2">Resumen por socio y sociedad</div>' + App.tablaPrint([{ t: 'Socio / sociedad' }, { t: 'Tipo' }, { t: 'Movim.', r: 1 }, { t: '% del total', r: 1 }, { t: 'Importe', r: 1 }],
+        ents.map(function (e) { var x = delMes.filter(function (r) { return r.asignado === e; }); return [esc(App.titulo(e)), socios.indexOf(e) >= 0 ? 'Socio' : 'Sociedad', x.length, pct(suma(x), t), App.plata(suma(x))]; })
+          .concat([['TOTAL', '', delMes.length, '100 %', App.plata(t)]]), ents.map(function () { return ''; }).concat(['tot']));
+    ents.forEach(function (e) {
+      var x = delMes.filter(function (r) { return r.asignado === e; }).sort(function (a, b) { return a.fecha.localeCompare(b.fecha); });
+      html += '<div class="pr-h2 pr-break">' + esc(App.titulo(e)) + ' — ' + App.plata(suma(x)) + '</div>' + App.tablaPrint([{ t: 'Fecha' }, { t: 'Descripción' }, { t: 'Caja' }, { t: 'Comprobante' }, { t: 'Importe', r: 1 }],
+        x.map(function (r) { return [App.fecha(r.fecha), esc(r.descripcion), esc(r.caja), esc(r.comprobante), App.plata(r.importe)]; }).concat([['', 'Total', '', '', App.plata(suma(x))]]), x.map(function () { return ''; }).concat(['tot']));
+    });
+    App.imprimir('Gastos por socio y sociedad', App.titulo(etiquetaPer()), html);
+  }
+  function excel(delMes, socios, socs) {
+    var t = suma(delMes);
+    var ents = socios.concat(socs).filter(function (e) { return delMes.some(function (r) { return r.asignado === e; }); });
+    var hojas = [{ nombre: 'Resumen', filas: [['Socio / sociedad', 'Tipo', 'Movimientos', '% del total', 'Importe']].concat(ents.map(function (e) {
+      var x = delMes.filter(function (r) { return r.asignado === e; }); return [App.titulo(e), socios.indexOf(e) >= 0 ? 'Socio' : 'Sociedad', x.length, t ? Math.round(suma(x) / t * 10000) / 10000 : 0, suma(x)];
+    })).concat([['TOTAL', '', delMes.length, 1, t]]) }];
+    ents.forEach(function (e) {
+      var x = delMes.filter(function (r) { return r.asignado === e; }).sort(function (a, b) { return a.fecha.localeCompare(b.fecha); });
+      hojas.push({ nombre: App.titulo(e), filas: [['Fecha', 'Descripción', 'Caja', 'Comprobante', 'Importe']].concat(x.map(function (r) { return [App.fecha(r.fecha), r.descripcion, r.caja, r.comprobante, r.importe]; })).concat([['', 'Total', '', '', suma(x)]]) });
+    });
+    App.excel('Gastos ' + etiquetaPer(), hojas);
   }
 
   function form(g, d, main) {
