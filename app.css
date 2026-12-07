@@ -12,6 +12,8 @@ body[data-sec=cobranzas]{--acc:#3F78B5;--accbg:#E5F0FC;--acc2:#B9D5F3}
 body[data-sec=gastos]{--acc:#C46A3A;--accbg:#FDEDE3;--acc2:#F5C9AC}
 body[data-sec=carga]{--acc:#6b1f2a;--accbg:#f5e9eb;--acc2:#e3c2c8}
 body[data-sec=admin]{--acc:#4B5563;--accbg:#EEF0F3;--acc2:#CBD2DA}
+body[data-sec=ventas]{--acc:#7464C0;--accbg:#EFEBFB;--acc2:#CDC4F3}
+body[data-sec=totals]{--acc:#C46A3A;--accbg:#FDEDE3;--acc2:#F5C9AC}
 
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 "Plus Jakarta Sans",Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
@@ -170,6 +172,9 @@ select.sel{padding:10px 14px;border:1px solid var(--line);border-radius:999px;ba
 .mod.gastos{background:linear-gradient(135deg,#FEF0E7,#fff 60%)} .mod.gastos h3 i{background:#F2B48F}
 .mod.carga{background:linear-gradient(135deg,#f7ecee,#fff 60%)} .mod.carga h3 i{background:#d9a3ad}
 .mod.admin{background:linear-gradient(135deg,#EEF0F3,#fff 60%)} .mod.admin h3 i{background:#CBD2DA}
+.mod.ventas{background:linear-gradient(135deg,#EFEBFB,#fff 60%)} .mod.ventas h3 i{background:#CDC4F3}
+.mod.totals{background:linear-gradient(135deg,#FDEDE3,#fff 60%)} .mod.totals h3 i{background:#F5C9AC}
+.arthost{display:block;margin-top:4px}
 
 /* Modal */
 .modal{position:fixed;inset:0;z-index:60;background:rgba(30,30,45,.45);display:flex;align-items:flex-end;justify-content:center}
@@ -244,6 +249,8 @@ body[data-sec=cobranzas] #print{--accd:#2A5A8E}
 body[data-sec=gastos] #print{--accd:#8E4520}
 body[data-sec=carga] #print{--accd:#6b1f2a}
 body[data-sec=admin] #print{--accd:#374151}
+body[data-sec=ventas] #print{--accd:#4B3F94}
+body[data-sec=totals] #print{--accd:#8E4520}
 @media print{
   body.imprimiendo > *:not(#print){display:none!important}
   body.imprimiendo #print{display:block}

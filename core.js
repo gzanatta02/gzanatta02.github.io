@@ -61,7 +61,9 @@
     imprimir: '<path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M6 14h12v7H6z"/>',
     atras: '<path d="M15 5l-7 7 7 7"/>',
     llave: '<circle cx="8" cy="15" r="4"/><path d="M11 12 20 3M16 7l3 3"/>',
-    lista: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>'
+    lista: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
+    ventas: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+    totals: '<path d="M7 7h11l-3-3M17 17H6l3 3"/>'
   };
   App.icono = function (n) { return '<svg class="i" viewBox="0 0 24 24" aria-hidden="true">' + (ICONOS[n] || '') + '</svg>'; };
 
@@ -228,9 +230,11 @@
   var NAV = [
     { r: 'inicio', t: 'Inicio', i: 'inicio' },
     { r: 'cajas', t: 'Cajas', i: 'cajas', sec: 'cajas' },
+    { r: 'ventas', t: 'Ventas', i: 'ventas', sec: 'ventas' },
     { r: 'cobranzas', t: 'Cobranzas', i: 'cobranzas', sec: 'cobranzas' },
     { r: 'gastos', t: 'Gastos', i: 'gastos', sec: 'gastos', largo: 'Gastos por socio y sociedad' },
-    { r: 'carga', t: 'Carga', i: 'carga', sec: 'carga', largo: 'Planilla de carga' }
+    { r: 'carga', t: 'Carga', i: 'carga', sec: 'carga', largo: 'Planilla de carga' },
+    { r: 'totals', t: 'Totals', i: 'totals', sec: 'totals', largo: 'Acuerdo Totals' }
   ];
   var NAV_ADMIN = [
     { r: 'admin/usuarios', t: 'Usuarios', i: 'admin' },
@@ -271,7 +275,7 @@
     var nombre = partes[0], params = partes.slice(1).map(decodeURIComponent);
     if (nombre === 'admin') { nombre = 'admin/' + (params.shift() || 'usuarios'); }
     var fn = App.rutas[nombre];
-    var sec = { cajas: 'cajas', cobranzas: 'cobranzas', gastos: 'gastos', carga: 'carga' }[nombre];
+    var sec = { cajas: 'cajas', cobranzas: 'cobranzas', gastos: 'gastos', carga: 'carga', ventas: 'ventas', totals: 'totals' }[nombre];
     if (!fn || (sec && !App.puede(sec)) || (nombre.indexOf('admin/') === 0 && !App.esAdmin())) { location.hash = '#/inicio'; return; }
     document.body.dataset.sec = sec || (nombre.indexOf('admin') === 0 ? 'admin' : '');
     var extra = App.navPermitida().slice(4).map(function (n) { return n.r; });
@@ -304,6 +308,16 @@
         var tot = s.reduce(function (a, x) { return a + x.saldo; }, 0);
         html += '<a class="mod cajas" href="#/cajas"><h3><i></i>Cajas</h3><div class="d">Saldos y movimientos de efectivo, Mercado Pago, BBVA y cheques.</div>' + err(c) +
           '<div class="nums">' + num('Saldo en cajas', c.saldos ? App.plataCorta(tot) : '—') + num('Cheques en cartera', c.saldos ? App.plataCorta(c.cheques) + ' <span class="hint">(' + c.nCheques + ')</span>' : '—') + '</div><div class="go">Ver cajas →</div></a>';
+      }
+      if (App.puede('ventas')) {
+        var vt = d.ventas || {};
+        html += '<a class="mod ventas" href="#/ventas"><h3><i></i>Ventas</h3><div class="d">Facturación de distribución y del salón' + (vt.mes ? ' — ' + App.nombreMes(vt.mes) + (vt.hasta ? ' al ' + esc(vt.hasta.slice(0, 5)) : '') : '') + '.</div>' + err(vt) +
+          '<div class="nums">' + num('Distribución', vt.dist != null ? App.plataCorta(vt.dist) : '—') + num('Salón', vt.salon != null ? App.plataCorta(vt.salon) : '—') + '</div><div class="go">Ver ventas →</div></a>';
+      }
+      if (App.puede('totals')) {
+        var tt = d.totals || {};
+        html += '<a class="mod totals" href="#/totals"><h3><i></i>Acuerdo Totals</h3><div class="d">Conciliación mensual del acuerdo entre Totals S.A. y UNITUR.</div>' + err(tt) +
+          '<div class="nums">' + num('Totals le debe a UNITUR', tt.pendiente != null ? App.plataCorta(tt.pendiente) : '—', 'pos') + num(tt.curso ? esc(tt.curso.label) + ' en curso' : 'Mes en curso', tt.curso ? App.plataCorta(tt.curso.saldo) : '—') + '</div><div class="go">Ver acuerdo →</div></a>';
       }
       if (App.puede('cobranzas')) {
         var k = d.cobranzas || {};
@@ -380,7 +394,7 @@
     }).catch(function (e) { App.toast(e.message, true); });
   };
   /** Muestra un documento listo para imprimir o «Guardar como PDF». */
-  var SEC_PR = { cajas: 'Cajas', cobranzas: 'Cobranzas', gastos: 'Gastos por socio y sociedad', carga: 'Planilla de carga', admin: 'Administración' };
+  var SEC_PR = { ventas: 'Ventas', totals: 'Acuerdo Totals', cajas: 'Cajas', cobranzas: 'Cobranzas', gastos: 'Gastos por socio y sociedad', carga: 'Planilla de carga', admin: 'Administración' };
   /** Arma el documento y abre «Imprimir / Guardar como PDF». opts.sinCabecera: el html trae su propio encabezado. */
   App.imprimir = function (titulo, sub, html, opts) {
     opts = opts || {};
@@ -409,7 +423,7 @@
   };
 
   /* ---------- arranque ---------- */
-  App.VERSION = '1.5.0';
+  App.VERSION = '1.6.0';
   App.iniciar = function () {
     window.addEventListener('hashchange', function () { App.ir(); });
     window.addEventListener('online', function () { var o = $('#offline'); if (o) o.hidden = true; });

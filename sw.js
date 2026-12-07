@@ -1,8 +1,8 @@
 // Guarda la app en el teléfono para que abra rápido y sin conexión.
 // Los datos NO pasan por acá: se piden siempre al backend.
-var VERSION = 'unitur-1.5.0';
-var ARCHIVOS = ['./', 'index.html', 'app.css', 'config.js', 'core.js', 'cajas.js', 'cobranzas.js', 'gastos.js', 'carga.js', 'admin.js',
-  'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'vendor/xlsx.full.min.js'];
+var VERSION = 'unitur-1.6.0';
+var ARCHIVOS = ['./', 'index.html', 'app.css', 'config.js', 'core.js', 'cajas.js', 'cobranzas.js', 'gastos.js', 'carga.js', 'admin.js', 'ventas.js', 'ventas-vista.js',
+  'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'vendor/xlsx.full.min.js', 'vendor/exceljs.min.js'];
 
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(VERSION).then(function (c) { return c.addAll(ARCHIVOS); }).then(function () { return self.skipWaiting(); }));
