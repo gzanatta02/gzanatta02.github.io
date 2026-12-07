@@ -52,7 +52,8 @@
 
   function sello(t, d) {
     var p = document.createElement('p'); p.className = 'stamp';
-    p.textContent = 'Datos de Tango y de los «RESUMEN UNITUR» al ' + new Date(d.actualizado).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' }) + ' (los actualiza la tarea automática de cada noche).';
+    var f = d.actualizado ? new Date(d.actualizado) : null, cuando = f && !isNaN(f) ? f.toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' }) : '';
+    p.textContent = (d.fact ? 'Facturación de Tango al ' + d.fact.hasta + ', salón al ' + d.sal.hasta + '. ' : '') + (cuando ? 'Datos actualizados el ' + cuando + ' ' : 'Datos ') + '(los actualiza la tarea automática de cada noche).';
     t.view.appendChild(p);
   }
 
