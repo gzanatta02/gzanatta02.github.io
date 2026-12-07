@@ -1,6 +1,7 @@
 /* Cajas: saldos, movimientos, cheques en cartera (con BCRA) y reportes */
 (function () {
   'use strict';
+  var esperar = App.demorar(function (f) { f(); }, 250);
   var esc = App.esc, $ = App.$;
   var st = { caja: null, per: 'mes', desde: '', hasta: '', q: '', n: 150 };
   var NOMBRES = { 'EFECTIVO': 'Efectivo', 'EFECTIVO TURISMO': 'Efectivo Turismo', 'MERCADO PAGO': 'Mercado Pago', 'MP EN VIVO': 'MP en vivo' };
@@ -91,7 +92,7 @@
     el.innerHTML = html;
     if (caja.hoja === 'MP EN VIVO') avisoMp(el, caja);
     var qi = $('#cq', el);
-    qi.oninput = function () { st.q = qi.value; st.n = 150; var pos = qi.selectionStart; pintarCaja(el, caja); var n = $('#cq', el); n.focus(); n.setSelectionRange(pos, pos); };
+    qi.oninput = function () { st.q = qi.value; st.n = 150; esperar(function () { var pos = qi.selectionStart; pintarCaja(el, caja); var n = $('#cq', el); n.focus(); n.setSelectionRange(pos, pos); }); };
     $('#cper', el).onchange = function (e) {
       st.per = e.target.value; st.n = 150;
       if (st.per === 'rango' && !st.desde) { st.desde = mesDe(0) + '-01'; st.hasta = App.hoyISO(); }

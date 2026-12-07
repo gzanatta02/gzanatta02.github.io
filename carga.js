@@ -303,7 +303,8 @@
       var buscar = function () {
         var q = App.norm(inp.value.split(' — ')[0]);
         if (q.length < 2) { dd.hidden = true; return; }
-        res = bases.clientes.filter(function (x) { return App.norm(x.cod + ' ' + x.razon + ' ' + x.fantasia).indexOf(q) >= 0; }).slice(0, 30);
+        if (!bases._idx) bases._idx = bases.clientes.map(function (x) { return App.norm(x.cod + ' ' + x.razon + ' ' + x.fantasia); });
+        res = []; for (var j = 0; j < bases.clientes.length && res.length < 30; j++) if (bases._idx[j].indexOf(q) >= 0) res.push(bases.clientes[j]);
         act = -1;
         dd.innerHTML = res.length ? res.map(function (x, k) { return '<div data-k="' + k + '"><b>' + esc(x.cod) + '</b> ' + esc(x.razon) + '<small>' + esc(x.localidad) + (x.fantasia && x.fantasia !== x.razon ? ' · ' + esc(x.fantasia) : '') + '</small></div>'; }).join('') : '<div class="muted">Sin resultados</div>';
         dd.hidden = false;

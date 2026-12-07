@@ -1,6 +1,7 @@
 /* Cobranzas a realizar */
 (function () {
   'use strict';
+  var esperar = App.demorar(function (f) { f(); }, 250);
   var esc = App.esc, $ = App.$;
   var st = { vend: '', q: '' };
 
@@ -106,6 +107,6 @@
     $('#kpdf', main).onclick = function () { pdf(sel, st.vend); };
     App.$$('#vtabs .chip, .row[data-v]', main).forEach(function (b) { b.onclick = function () { st.vend = b.dataset.v; pintar(main, d); window.scrollTo(0, 0); }; });
     var qi = $('#kq', main);
-    qi.oninput = function () { st.q = qi.value; var pos = qi.selectionStart; pintar(main, d); var n = $('#kq', main); n.focus(); n.setSelectionRange(pos, pos); };
+    qi.oninput = function () { st.q = qi.value; esperar(function () { var pos = qi.selectionStart; pintar(main, d); var n = $('#kq', main); n.focus(); n.setSelectionRange(pos, pos); }); };
   }
 })();

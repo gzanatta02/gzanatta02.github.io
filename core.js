@@ -14,6 +14,7 @@
     meta: LS.get('meta'),
     rutas: {},
     datos: {},
+    datosTxt: {},
     LS: LS
   };
 
@@ -130,9 +131,14 @@
     var lsKey = 'cache.' + (App.user && App.user.usuario) + '.' + clave;
     var guardado = App.datos[clave] || LS.get(lsKey);
     if (guardado && !opts.forzar) { App.datos[clave] = guardado; alTener(guardado, true); }
-    return App.api(accion, opts.params).then(function (res) {
-      App.datos[clave] = res.datos;
-      LS.set(lsKey, res.datos);
+    var params = Object.assign({}, opts.params || {}, opts.forzar ? { fresco: true } : {});
+    return App.api(accion, params).then(function (res) {
+      // Si llegó exactamente lo mismo que ya se ve en pantalla, no se vuelve a dibujar (evita saltos y trabas).
+      var txt = JSON.stringify(res.datos);
+      var igual = guardado && !opts.forzar && (App.datosTxt[clave] || JSON.stringify(guardado)) === txt;
+      App.datos[clave] = res.datos; App.datosTxt[clave] = txt;
+      if (igual) return res.datos;
+      try { localStorage.setItem('unitur.' + lsKey, txt); } catch (e) { /* lleno o bloqueado */ }
       alTener(res.datos, false);
       return res.datos;
     }).catch(function (e) {
@@ -140,6 +146,11 @@
       if (guardado) App.toast(e.offline ? 'Sin conexión: mostrando los últimos datos guardados.' : e.message, !e.offline);
       else alTener(null, false, e);
     });
+  };
+
+  /** Espera a que se deje de tipear antes de redibujar (búsquedas en listas largas). */
+  App.demorar = function (fn, ms) {
+    var t; return function () { var a = arguments, self = this; clearTimeout(t); t = setTimeout(function () { fn.apply(self, a); }, ms || 250); };
   };
 
   App.puede = function (sec) { return !!(App.user && App.user.secciones.indexOf(sec) >= 0); };
@@ -206,7 +217,7 @@
   App.salir = function (vencida) {
     var t = App.token;
     if (t && !vencida) App.api('logout').catch(function () { });
-    App.token = null; App.user = null; App.datos = {};
+    App.token = null; App.user = null; App.datos = {}; App.datosTxt = {};
     LS.del('token'); LS.del('user');
     try { Object.keys(localStorage).forEach(function (k) { if (k.indexOf('unitur.cache.') === 0) localStorage.removeItem(k); }); } catch (e) { }
     App.$$('.modal').forEach(function (m) { m.remove(); });
@@ -247,7 +258,7 @@
       '<div class="layout"><nav class="sidenav">' + side + '</nav><main id="main"></main></div>' +
       '<nav class="botnav">' + bot + '</nav>';
     $('#bsalir').onclick = function () { App.confirmar('Salir', '¿Cerrar la sesión en este dispositivo?', 'Salir').then(function (s) { if (s) App.salir(); }); };
-    $('#brefresh').onclick = function () { App.datos = {}; App.ir(true); };
+    $('#brefresh').onclick = function () { App.datos = {}; App.datosTxt = {}; App.ir(true); };
     App.ir();
   };
 
@@ -388,7 +399,7 @@
   };
 
   /* ---------- arranque ---------- */
-  App.VERSION = '1.3.0';
+  App.VERSION = '1.4.0';
   App.iniciar = function () {
     window.addEventListener('hashchange', function () { App.ir(); });
     window.addEventListener('online', function () { var o = $('#offline'); if (o) o.hidden = true; });

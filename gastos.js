@@ -1,6 +1,7 @@
 /* Gastos por socio y sociedad: gráficos, ficha por socio/sociedad, informe PDF y Excel */
 (function () {
   'use strict';
+  var esperar = App.demorar(function (f) { f(); }, 250);
   var esc = App.esc, $ = App.$;
   var st = { mes: null, ent: '', q: '', n: 120 };
   var COL = ['#5cae84', '#7fb1d6', '#e39d7c', '#a593d4', '#d4b65a', '#58b1aa', '#9aaa86', '#d98aa6', '#8fa3bf', '#c9a27e'];
@@ -157,7 +158,7 @@
     App.$$('[data-e]', main).forEach(function (b) { b.onclick = function () { st.ent = b.dataset.e; st.n = 120; pintar(main, d); window.scrollTo(0, 0); }; });
     App.$$('[data-m]', main).forEach(function (b) { b.onclick = function () { st.mes = b.dataset.m; pintar(main, d); }; });
     var qi = $('#gq', main);
-    qi.oninput = function () { st.q = qi.value; var pos = qi.selectionStart; pintar(main, d); var n = $('#gq', main); n.focus(); n.setSelectionRange(pos, pos); };
+    qi.oninput = function () { st.q = qi.value; esperar(function () { var pos = qi.selectionStart; pintar(main, d); var n = $('#gq', main); n.focus(); n.setSelectionRange(pos, pos); }); };
     var bm = $('#gmas', main); if (bm) bm.onclick = function () { st.n += 200; pintar(main, d); };
     $('#ginf', main).onclick = function () { informe(delMes, socios, socs); };
     $('#gxls', main).onclick = function () { excel(delMes, socios, socs); };
