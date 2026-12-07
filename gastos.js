@@ -194,7 +194,7 @@
     var t = suma(delMes);
     var ents = socios.concat(socs).filter(function (e) { return delMes.some(function (r) { return r.asignado === e; }); });
     var tS = suma(delMes.filter(function (r) { return r.tipo === 'Socio'; })), tC = t - tS;
-    var html = '<div class="pr-kpis"><div><span>Total</span><b>' + App.plata(t) + '</b></div><div><span>Socios</span><b>' + App.plata(tS) + '</b></div><div><span>Sociedades</span><b>' + App.plata(tC) + '</b></div><div><span>Movimientos</span><b>' + delMes.length + '</b></div></div>' +
+    var html = '<div class="pr-kpis"><div class="d"><span>Total</span><b>' + App.plata(t) + '</b></div><div><span>Socios</span><b>' + App.plata(tS) + '</b></div><div><span>Sociedades</span><b>' + App.plata(tC) + '</b></div><div><span>Movimientos</span><b>' + delMes.length + '</b></div></div>' +
       '<div class="pr-h2">Resumen por socio y sociedad</div>' + App.tablaPrint([{ t: 'Socio / sociedad' }, { t: 'Tipo' }, { t: 'Movim.', r: 1 }, { t: '% del total', r: 1 }, { t: 'Importe', r: 1 }],
         ents.map(function (e) { var x = delMes.filter(function (r) { return r.asignado === e; }); return [esc(App.titulo(e)), socios.indexOf(e) >= 0 ? 'Socio' : 'Sociedad', x.length, pct(suma(x), t), App.plata(suma(x))]; })
           .concat([['TOTAL', '', delMes.length, '100 %', App.plata(t)]]), ents.map(function () { return ''; }).concat(['tot']));

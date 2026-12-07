@@ -42,7 +42,7 @@
   function pdf(sel, vend) {
     var vends = []; sel.forEach(function (r) { if (vends.indexOf(r.vend) < 0) vends.push(r.vend); }); vends.sort();
     var old = sel.filter(viejo);
-    var html = '<div class="pr-kpis"><div><span>Comprobantes</span><b>' + sel.length + '</b></div><div><span>Saldo a cobrar</span><b>' + App.plata(suma(sel, 'pend')) + '</b></div><div><span>Saldo +30 días (' + old.length + ')</span><b>' + App.plata(suma(old, 'pend')) + '</b></div></div>';
+    var html = '<div class="pr-kpis"><div><span>Comprobantes</span><b>' + sel.length + '</b></div><div><span>Saldo a cobrar</span><b>' + App.plata(suma(sel, 'pend')) + '</b></div><div class="w"><span>Saldo +30 días (' + old.length + ')</span><b>' + App.plata(suma(old, 'pend')) + '</b></div></div>';
     if (!vend) {
       html += '<div class="pr-h2">Resumen por vendedor</div>' + App.tablaPrint([{ t: 'Vendedor' }, { t: 'Comprob.', r: 1 }, { t: 'Facturado', r: 1 }, { t: 'Pendiente', r: 1 }, { t: '+30 días', r: 1 }],
         vends.map(function (v) { var x = sel.filter(function (r) { return r.vend === v; }); return [esc(v), x.length, App.plata(suma(x, 'imp')), App.plata(suma(x, 'pend')), App.plata(suma(x.filter(viejo), 'pend'))]; })
@@ -58,7 +58,7 @@
       filas.push(['', '', '', 'TOTAL ' + esc(v), App.plata(suma(x, 'imp')), App.plata(suma(x, 'pend'))]); cls.push('tot');
       html += '<div class="pr-h2' + (i || !vend ? ' pr-break' : '') + '">Vendedor: ' + esc(v) + '</div>' + App.tablaPrint([{ t: 'Emisión' }, { t: 'Vence' }, { t: 'Días', r: 1 }, { t: 'Cliente' }, { t: 'Facturado', r: 1 }, { t: 'Pendiente', r: 1 }], filas, cls);
     });
-    html += '<p class="pr-note">Vencimiento = emisión + 30 días. Días = desde la emisión hasta hoy. En naranja, más de 30 días.</p>';
+    html += '<p class="pr-note">Vencimiento = emisión + 30 días. Días = desde la emisión hasta hoy. Marcado en naranja: más de 30 días desde la emisión.</p>';
     App.imprimir('Cobranzas a realizar', vend ? 'Vendedor: ' + vend : 'Todos los vendedores', html);
   }
 

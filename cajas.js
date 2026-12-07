@@ -1,11 +1,18 @@
-/* Cajas: saldos, movimientos, cheques en cartera (con BCRA) y reportes */
+/* Cajas: resumen de todas las cajas, detalle por caja (BBVA con sus dos cuentas), cheques con BCRA y reportes */
 (function () {
   'use strict';
   var esperar = App.demorar(function (f) { f(); }, 250);
   var esc = App.esc, $ = App.$;
-  var st = { caja: null, per: 'mes', desde: '', hasta: '', q: '', n: 150 };
-  var NOMBRES = { 'EFECTIVO': 'Efectivo', 'EFECTIVO TURISMO': 'Efectivo Turismo', 'MERCADO PAGO': 'Mercado Pago', 'MP EN VIVO': 'MP en vivo' };
-  var nom = function (h) { return NOMBRES[h] || h; };
+  var st = { grupo: '__ALL__', sub: '__ALL__', per: 'mes', desde: '', hasta: '', q: '', n: 40, desglose: false };
+  var GRUPOS = [
+    { k: 'EFECTIVO', l: 'Efectivo', es: function (h) { return h === 'EFECTIVO'; } },
+    { k: 'EFECTIVO TURISMO', l: 'Efectivo Turismo', es: function (h) { return h === 'EFECTIVO TURISMO'; } },
+    { k: 'MERCADO PAGO', l: 'Mercado Pago', es: function (h) { return h === 'MERCADO PAGO'; } },
+    { k: 'MP EN VIVO', l: 'MP en vivo', es: function (h) { return h === 'MP EN VIVO'; }, info: true },
+    { k: 'BBVA', l: 'BBVA', es: function (h) { return /^BBVA/i.test(h); } }
+  ];
+  var PERIODOS = [['hoy', 'Hoy'], ['ayer', 'Ayer'], ['7', '7 días'], ['mes', 'Este mes'], ['mesant', 'Mes anterior'], ['30', '30 días'], ['todo', 'Todo'], ['rango', 'Personalizado']];
+  var TIPOS = { FAC: 'Factura', REC: 'Recibo', ING: 'Ingreso de caja', REV: 'Reversión', FPR: 'Factura de proveedor', GBA: 'Movimiento de fondos' };
 
   App.ruta('cajas', function (main, p, forzar) {
     App.cargar('cajas', 'cajas', function (d, guardado, err) {
@@ -14,96 +21,211 @@
     }, { forzar: forzar });
   });
 
-  function mesDe(off) { var h = new Date(); var d = new Date(h.getFullYear(), h.getMonth() + off, 1); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); }
+  /* ---------- datos ---------- */
+  function iso(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+  function haceDias(n) { var h = new Date(); return iso(new Date(h.getFullYear(), h.getMonth(), h.getDate() - n)); }
+  function ddmm(s) { return s ? s.slice(8, 10) + '/' + s.slice(5, 7) : ''; }
   function rangoPer() {
-    var per = st.per;
-    if (per === 'mes') return [mesDe(0) + '-01', '9999'];
-    if (per === 'mesant') return [mesDe(-1) + '-01', mesDe(-1) + '-31'];
-    if (per === '30') { var x = new Date(Date.now() - 30 * 86400000); return [x.toISOString().slice(0, 10), '9999']; }
-    if (per === 'rango') return [st.desde || '0000', st.hasta || '9999'];
-    if (/^\d{4}-\d{2}$/.test(per)) return [per + '-01', per + '-31'];
-    return ['0000', '9999'];
-  }
-  function textoPer() {
-    var r = rangoPer();
-    if (st.per === 'todo') return 'Todos los movimientos';
-    if (/^\d{4}-\d{2}$/.test(st.per)) return App.titulo(App.nombreMes(st.per));
-    if (st.per === 'mes') return App.titulo(App.nombreMes(mesDe(0)));
-    if (st.per === 'mesant') return App.titulo(App.nombreMes(mesDe(-1)));
-    return 'Del ' + (r[0] !== '0000' ? App.fecha(r[0]) : 'inicio') + ' al ' + (r[1] !== '9999' ? App.fecha(r[1]) : App.fecha(App.hoyISO()));
-  }
-
-  function pintar(main, d) {
-    var cajas = d.cajas || [];
-    if (!st.caja || (st.caja !== '__cheques' && !cajas.some(function (c) { return c.hoja === st.caja; }))) st.caja = cajas.length ? cajas[0].hoja : '__cheques';
-    var tabs = cajas.map(function (c) {
-      var s = c.movs.length ? c.movs[c.movs.length - 1][6] : 0;
-      return '<button class="chip ' + (st.caja === c.hoja ? 'on' : '') + '" data-c="' + esc(c.hoja) + '">' + esc(nom(c.hoja)) + '<span class="n num">' + App.plataCorta(s) + '</span></button>';
-    }).join('') + '<button class="chip ' + (st.caja === '__cheques' ? 'on' : '') + '" data-c="__cheques">Cheques<span class="n">' + (d.cheques || []).length + '</span></button>';
-    var tot = cajas.filter(function (c) { return c.hoja !== 'MP EN VIVO'; }).reduce(function (a, c) { return a + (c.movs.length ? c.movs[c.movs.length - 1][6] : 0); }, 0);
-    main.innerHTML = '<div class="ph"><div><h1>Cajas</h1><div class="sub">Saldo total en cajas: <b class="num">' + App.plata(tot) + '</b></div></div>' +
-      '<div class="acts"><button class="btn sec sm" id="cxls">Excel</button><button class="btn sec sm" id="cpdf">' + App.icono('imprimir') + 'PDF</button></div></div>' +
-      '<div class="chips" id="ctabs">' + tabs + '</div><div id="cbody"></div>' +
-      '<p class="stamp">Datos de «UNITUR - Cajas» (Efectivo Turismo, de «UNITUR App - Datos»). Estado BCRA según la última consulta automática. Actualizado ' + new Date(d.actualizado).toLocaleString('es-AR') + '.</p>';
-    App.$$('#ctabs .chip', main).forEach(function (b) { b.onclick = function () { st.caja = b.dataset.c; st.n = 150; pintar(main, d); }; });
-    var caja = cajas.filter(function (c) { return c.hoja === st.caja; })[0];
-    if (st.caja === '__cheques') pintarCheques($('#cbody', main), d.cheques || [], d.bcra || {});
-    else pintarCaja($('#cbody', main), caja);
-    $('#cxls', main).onclick = function () { st.caja === '__cheques' ? excelCheques(d.cheques || [], d.bcra || {}) : excelCajas(cajas); };
-    $('#cpdf', main).onclick = function () { st.caja === '__cheques' ? pdfCheques(d.cheques || [], d.bcra || {}) : pdfCaja(caja); };
-  }
-
-  function filtrar(caja) {
-    var r = rangoPer(), q = App.norm(st.q);
-    var sel = caja.movs.filter(function (m) { return m[0] >= r[0] && m[0] <= r[1]; });
-    if (q) sel = sel.filter(function (m) { return App.norm(m[3] + ' ' + m[2] + ' ' + m[1]).indexOf(q) >= 0; });
-    var primero = caja.movs.indexOf(sel[0]);
-    var inicial = primero > 0 ? caja.movs[primero - 1][6] : (sel[0] ? sel[0][6] - (sel[0][4] - sel[0][5]) : 0);
-    return { sel: sel, inicial: inicial };
-  }
-
-  function pintarCaja(el, caja) {
-    var movs = caja.movs;
-    var meses = {}; movs.forEach(function (m) { meses[m[0].slice(0, 7)] = 1; });
-    var listaMeses = Object.keys(meses).sort().reverse();
-    var per = [['mes', 'Este mes'], ['mesant', 'Mes anterior'], ['30', 'Últimos 30 días'], ['rango', 'Entre fechas…'], ['todo', 'Todo']];
-    var f = filtrar(caja), sel = f.sel;
-    var ing = sel.reduce(function (a, m) { return a + Math.max(0, m[4] - m[5]); }, 0);
-    var egr = sel.reduce(function (a, m) { return a + Math.max(0, m[5] - m[4]); }, 0);
-    var saldo = movs.length ? movs[movs.length - 1][6] : 0;
-    var html = '<div class="tools"><input class="search" id="cq" type="search" placeholder="Buscar leyenda o comprobante" value="' + esc(st.q) + '">' +
-      '<select class="sel" id="cper">' + per.map(function (p) { return '<option value="' + p[0] + '"' + (st.per === p[0] ? ' selected' : '') + '>' + p[1] + '</option>'; }).join('') +
-      listaMeses.map(function (m) { return '<option value="' + m + '"' + (st.per === m ? ' selected' : '') + '>' + App.titulo(App.nombreMes(m)) + '</option>'; }).join('') + '</select></div>' +
-      (st.per === 'rango' ? '<div class="tools"><label class="hint">Desde <input type="date" class="sel" id="cdesde" value="' + esc(st.desde) + '"></label><label class="hint">Hasta <input type="date" class="sel" id="chasta" value="' + esc(st.hasta) + '"></label></div>' : '') +
-      '<div class="kpis"><div class="kpi"><div class="l">Saldo actual</div><div class="v">' + App.plata(saldo) + '</div><div class="s">al ' + App.fecha(movs.length ? movs[movs.length - 1][0] : '') + '</div></div>' +
-      '<div class="kpi"><div class="l">Saldo al inicio del período</div><div class="v">' + App.plata(f.inicial) + '</div></div>' +
-      '<div class="kpi g"><div class="l">Ingresos</div><div class="v">' + App.plata(ing) + '</div></div>' +
-      '<div class="kpi w"><div class="l">Egresos</div><div class="v">' + App.plata(egr) + '</div><div class="s">' + sel.length + ' movimientos</div></div></div>';
-    var lista = sel.slice().reverse();
-    if (!lista.length) html += '<div class="card empty">No hay movimientos en este período.</div>';
-    else {
-      html += '<div class="card list">' + lista.slice(0, st.n).map(function (m) {
-        var mv = m[4] - m[5];
-        return '<div class="row"><div class="t">' + esc(m[3] || '(sin leyenda)') + '</div><div class="a ' + (mv >= 0 ? 'pos' : 'neg') + '">' + (mv >= 0 ? '+' : '−') + App.plata(Math.abs(mv)) + '</div>' +
-          '<div class="m"><span>' + App.fecha(m[0]) + '</span><span>' + esc(m[1]) + ' ' + esc(m[2]) + '</span><span>Saldo ' + App.plata(m[6]) + '</span></div></div>';
-      }).join('') + '</div>';
-      if (lista.length > st.n) html += '<div class="more"><button class="btn sec sm" id="cmas">Ver ' + Math.min(300, lista.length - st.n) + ' más (de ' + lista.length + ')</button></div>';
+    var h = new Date(), p = st.per;
+    if (p === 'hoy') return { d: haceDias(0), h: haceDias(0), t: 'hoy', s: 'de hoy' };
+    if (p === 'ayer') return { d: haceDias(1), h: haceDias(1), t: 'ayer', s: 'de ayer' };
+    if (p === '7') return { d: haceDias(6), h: null, t: 'últimos 7 días', s: 'de los últimos 7 días' };
+    if (p === '30') return { d: haceDias(29), h: null, t: 'últimos 30 días', s: 'de los últimos 30 días' };
+    if (p === 'mes') { var nm = App.nombreMes(iso(h).slice(0, 7)); return { d: iso(h).slice(0, 8) + '01', h: null, t: nm, s: 'de ' + nm }; }
+    if (p === 'mesant') { var a = new Date(h.getFullYear(), h.getMonth() - 1, 1), nma = App.nombreMes(iso(a).slice(0, 7)); return { d: iso(a), h: iso(new Date(h.getFullYear(), h.getMonth(), 0)), t: nma, s: 'de ' + nma }; }
+    if (p === 'rango') {
+      var f = st.desde || null, t = st.hasta || null;
+      if (f && t && f > t) { var x = f; f = t; t = x; }
+      var lab = f && t ? 'del ' + ddmm(f) + ' al ' + ddmm(t) : f ? 'desde el ' + ddmm(f) : t ? 'hasta el ' + ddmm(t) : 'todo el período';
+      return { d: f, h: t, t: lab, s: lab };
     }
+    return { d: null, h: null, t: 'todo el período', s: 'de todo el período' };
+  }
+  function enPer(m) { var r = rangoPer(); return (!r.d || m[0] >= r.d) && (!r.h || m[0] <= r.h); }
+  function grupoDe(h) { var g = GRUPOS.filter(function (x) { return x.es(h); })[0]; return g ? g.k : h; }
+  function listaGrupos(d) {
+    var hay = {}; (d.cajas || []).forEach(function (c) { hay[grupoDe(c.hoja)] = 1; });
+    var l = GRUPOS.filter(function (g) { return hay[g.k]; });
+    Object.keys(hay).forEach(function (k) { if (!GRUPOS.some(function (g) { return g.k === k; })) l.push({ k: k, l: App.titulo(k) }); });
+    return l;
+  }
+  function etiqueta(k, d) { var g = listaGrupos(d).filter(function (x) { return x.k === k; })[0]; return g ? g.l : App.titulo(k); }
+  function cuentasDe(k, d) { return (d.cajas || []).filter(function (c) { return grupoDe(c.hoja) === k; }); }
+  function corto(c) { var m = c.hoja.match(/(\d{3}\/\d)/); return m ? m[1] : c.hoja; }
+  function saldo(c) { return c.movs.length ? c.movs[c.movs.length - 1][6] : 0; }
+  function ultimo(c) { return c.movs.length ? c.movs[c.movs.length - 1][0] : ''; }
+  function saldoIni(c) {
+    var r = rangoPer(); if (!r.d) return null;
+    var prev = null; for (var i = 0; i < c.movs.length && c.movs[i][0] < r.d; i++) prev = c.movs[i];
+    return prev ? prev[6] : 0;
+  }
+  function mov(m) { return m[4] - m[5]; }
+  function ing(l) { return l.reduce(function (a, m) { return a + Math.max(0, mov(m)); }, 0); }
+  function egr(l) { return l.reduce(function (a, m) { return a + Math.max(0, -mov(m)); }, 0); }
+  /** Movimientos del período (más reciente primero), con la cuenta de cada uno. */
+  function movsDe(cs, conQ) {
+    var q = conQ ? App.norm(st.q) : '', out = [];
+    cs.forEach(function (c) {
+      c.movs.forEach(function (m, i) {
+        if (!enPer(m)) return;
+        if (q && App.norm(m[3] + ' ' + m[2] + ' ' + m[1] + ' ' + c.cuenta).indexOf(q) < 0) return;
+        out.push({ m: m, c: c, i: i });
+      });
+    });
+    return out.sort(function (a, b) { return a.m[0] < b.m[0] ? 1 : a.m[0] > b.m[0] ? -1 : b.i - a.i; });
+  }
+  function grupoSaldo(k, d) { return cuentasDe(k, d).reduce(function (a, c) { return a + saldo(c); }, 0); }
+  function cheq(d) { return d.cheques || []; }
+  function chDisp(d) { var h = App.hoyISO(); return cheq(d).filter(function (c) { return c.fecha && c.fecha <= h; }); }
+  function chDif(d) { var h = App.hoyISO(); return cheq(d).filter(function (c) { return !(c.fecha && c.fecha <= h); }); }
+  function sumaCh(l) { return l.reduce(function (a, c) { return a + c.importe; }, 0); }
+  function sumaCajas(d) { return listaGrupos(d).filter(function (g) { return !g.info; }).reduce(function (a, g) { return a + grupoSaldo(g.k, d); }, 0); }
+
+  /* ---------- pantalla ---------- */
+  function pintar(main, d) {
+    var grupos = listaGrupos(d);
+    if (st.grupo !== '__ALL__' && st.grupo !== '__cheques' && !grupos.some(function (g) { return g.k === st.grupo; })) st.grupo = '__ALL__';
+    var tabs = [['__ALL__', 'Todas las cajas', '']].concat(grupos.map(function (g) { return [g.k, g.l, '']; }))
+      .concat([['__cheques', 'Cheques en cartera', chDisp(d).length ? '<span class="n tb">' + chDisp(d).length + '</span>' : '']]);
+    var esCh = st.grupo === '__cheques';
+    main.innerHTML = '<div class="ph"><div><h1>Consulta de cajas</h1><div class="sub">Saldos y movimientos de cada caja</div></div></div>' +
+      '<div class="chips ctabs" id="ctabs">' + tabs.map(function (t) { return '<button class="chip ' + (st.grupo === t[0] ? 'on' : '') + '" data-c="' + esc(t[0]) + '">' + esc(t[1]) + t[2] + '</button>'; }).join('') + '</div>' +
+      '<div class="tools"><input class="search" id="cq" type="search" placeholder="' + (esCh ? 'Buscar cliente, banco, número o CUIT' : 'Buscar leyenda, cuenta o comprobante') + '" value="' + esc(st.q) + '"' + (esCh ? ' hidden' : '') + '>' +
+      '<div class="acts"><button class="btn sm" id="cpdf">' + App.icono('imprimir') + (esCh ? 'PDF de cheques' : st.grupo === '__ALL__' ? 'PDF de todas las cajas' : 'PDF de ' + esc(etiqueta(st.grupo, d))) + '</button><button class="btn sec sm" id="cxls">Excel</button></div></div>' +
+      (esCh ? '' : '<div class="chips pers" id="cper"><span class="lbl">Período:</span>' + PERIODOS.map(function (p) { return '<button class="chip sm ' + (st.per === p[0] ? 'on' : '') + '" data-p="' + p[0] + '">' + p[1] + '</button>'; }).join('') + '</div>' +
+        (st.per === 'rango' ? '<div class="tools rango"><label class="hint">Desde <input type="date" class="sel" id="cdesde" value="' + esc(st.desde) + '"></label><label class="hint">Hasta <input type="date" class="sel" id="chasta" value="' + esc(st.hasta) + '"></label></div>' : '')) +
+      '<div id="cbody"></div>' +
+      '<p class="stamp">Movimiento = Debe − Haber: positivo es ingreso y negativo es egreso. El saldo es el de la última fila de cada caja. Datos de «UNITUR - Cajas» (Efectivo Turismo y MP en vivo, de «UNITUR App - Datos»). Actualizado ' + new Date(d.actualizado).toLocaleString('es-AR') + '.</p>';
+    App.$$('#ctabs .chip', main).forEach(function (b) { b.onclick = function () { st.grupo = b.dataset.c; st.sub = '__ALL__'; st.n = 40; pintar(main, d); window.scrollTo(0, 0); }; });
+    App.$$('#cper .chip', main).forEach(function (b) {
+      b.onclick = function () {
+        st.per = b.dataset.p; st.n = 40;
+        if (st.per === 'rango' && !st.desde && !st.hasta) { st.desde = haceDias(29); st.hasta = App.hoyISO(); }
+        pintar(main, d);
+      };
+    });
+    if ($('#cdesde', main)) { $('#cdesde', main).onchange = function (e) { st.desde = e.target.value; st.n = 40; pintar(main, d); }; $('#chasta', main).onchange = function (e) { st.hasta = e.target.value; st.n = 40; pintar(main, d); }; }
+    var qi = $('#cq', main);
+    qi.oninput = function () { st.q = qi.value; st.n = 40; esperar(function () { cuerpo(main, d); }); };
+    $('#cpdf', main).onclick = function () { esCh ? pdfCheques(cheq(d), d.bcra || {}) : pdfCajas(d); };
+    $('#cxls', main).onclick = function () { esCh ? excelCheques(cheq(d), d.bcra || {}) : excelCajas(d); };
+    cuerpo(main, d);
+  }
+
+  function cuerpo(main, d) {
+    var el = $('#cbody', main);
+    if (st.grupo === '__cheques') return pintarCheques(el, cheq(d), d.bcra || {});
+    var todas = st.grupo === '__ALL__', r = rangoPer(), html = '';
+    var cs = todas ? (d.cajas || []).filter(function (c) { return grupoDe(c.hoja) !== 'MP EN VIVO'; }) : cuentasDe(st.grupo, d);
+    var vis = !todas && st.sub !== '__ALL__' ? cs.filter(function (c) { return c.hoja === st.sub; }) : cs;
+    var sinQ = movsDe(vis, false);
+    if (todas) {
+      var dif = chDif(d), dis = chDisp(d);
+      html += '<div class="kpis k4"><div class="kpi"><div class="l">Saldo en cajas y bancos</div><div class="v">' + App.plata(sumaCajas(d)) + '</div></div>' +
+        '<div class="kpi"><div class="l">Cheques en cartera (' + cheq(d).length + ')</div><div class="v">' + App.plata(sumaCh(cheq(d))) + '</div></div>' +
+        '<div class="kpi g"><div class="l">Cheques para depositar (' + dis.length + ')</div><div class="v">' + App.plata(sumaCh(dis)) + '</div></div>' +
+        '<div class="kpi"><div class="l">Cheques de cobro diferido (' + dif.length + ')</div><div class="v">' + App.plata(sumaCh(dif)) + '</div></div></div>';
+      if (!st.q) html += resumen(d);
+    } else {
+      var ini = vis.reduce(function (a, c) { var s = saldoIni(c); return s == null ? null : (a == null ? 0 : a) + s; }, r.d ? 0 : null);
+      html += '<div class="kpis k4">' + (ini != null ? '<div class="kpi"><div class="l">Saldo inicial (al ' + ddmm(diaAntes(r.d)) + ')</div><div class="v">' + App.plata(ini) + '</div></div>' : '<div class="kpi"><div class="l">Movimientos (' + esc(r.t) + ')</div><div class="v">' + sinQ.length + '</div></div>') +
+        '<div class="kpi g"><div class="l">Ingresos (' + esc(r.t) + ')</div><div class="v">' + App.plata(ing(sinQ.map(function (x) { return x.m; }))) + '</div></div>' +
+        '<div class="kpi rd"><div class="l">Egresos (' + esc(r.t) + ')</div><div class="v">' + App.plata(egr(sinQ.map(function (x) { return x.m; }))) + '</div></div>' +
+        '<div class="kpi"><div class="l">Saldo actual</div><div class="v">' + App.plata(vis.reduce(function (a, c) { return a + saldo(c); }, 0)) + '</div></div></div>';
+      if (cs.length > 1) html += tarjetasCuentas(cs);
+    }
+    html += movimientos(d, cs, vis, todas);
     el.innerHTML = html;
-    if (caja.hoja === 'MP EN VIVO') avisoMp(el, caja);
-    var qi = $('#cq', el);
-    qi.oninput = function () { st.q = qi.value; st.n = 150; esperar(function () { var pos = qi.selectionStart; pintarCaja(el, caja); var n = $('#cq', el); n.focus(); n.setSelectionRange(pos, pos); }); };
-    $('#cper', el).onchange = function (e) {
-      st.per = e.target.value; st.n = 150;
-      if (st.per === 'rango' && !st.desde) { st.desde = mesDe(0) + '-01'; st.hasta = App.hoyISO(); }
-      pintarCaja(el, caja);
-    };
-    if ($('#cdesde', el)) { $('#cdesde', el).onchange = function (e) { st.desde = e.target.value; pintarCaja(el, caja); }; $('#chasta', el).onchange = function (e) { st.hasta = e.target.value; pintarCaja(el, caja); }; }
-    var bm = $('#cmas', el); if (bm) bm.onclick = function () { st.n += 300; pintarCaja(el, caja); };
+    if (st.grupo === 'MP EN VIVO' && cs[0]) avisoMp(el, cs[0]);
+    App.$$('.clink', el).forEach(function (b) { b.onclick = function () { st.grupo = b.dataset.k; st.sub = b.dataset.s || '__ALL__'; st.n = 40; pintar(main, d); window.scrollTo(0, 0); }; });
+    App.$$('.acccard', el).forEach(function (b) { b.onclick = function () { st.sub = st.sub === b.dataset.t ? '__ALL__' : b.dataset.t; st.n = 40; cuerpo(main, d); }; });
+    var dg = $('#cdesg', el); if (dg) dg.onclick = function () { st.desglose = !st.desglose; cuerpo(main, d); };
+    var vt = $('#cvertodo', el); if (vt) vt.onclick = function () { st.per = 'todo'; pintar(main, d); };
+    var vs = $('#cvertodas', el); if (vs) vs.onclick = function () { st.sub = '__ALL__'; cuerpo(main, d); };
+    var mas = $('#cmas', el); if (mas) mas.onclick = function () { st.n += 60; cuerpo(main, d); };
+    var cob = $('#ccob', el); if (cob) cob.onclick = function () { App.ir('cobranzas'); location.hash = '#/cobranzas'; };
+  }
+  function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
+  function diaAntes(s) { var p = s.split('-'); return iso(new Date(+p[0], +p[1] - 1, +p[2] - 1)); }
+
+  function resumen(d) {
+    var filas = [], tot = 0;
+    listaGrupos(d).forEach(function (g) {
+      if (g.info) return;
+      var cs = cuentasDe(g.k, d), s = grupoSaldo(g.k, d); tot += s;
+      var sub = cs.length > 1 ? 'Total de las ' + cs.length + ' cuentas' : (cs[0] ? cs[0].cuenta : '');
+      if (g.k === 'MERCADO PAGO') { var vivo = cuentasDe('MP EN VIVO', d)[0]; if (vivo && vivo.movs.length) sub += ' · según Mercado Pago (en vivo): ' + App.plata(saldo(vivo)); }
+      filas.push('<tr><td><button class="vlink clink" data-k="' + esc(g.k) + '">' + esc(g.l) + '</button><span class="code">' + esc(sub) + '</span></td><td class="r strong">' + App.plata(s) + '</td></tr>');
+      if (cs.length > 1 && st.desglose) cs.forEach(function (c) {
+        filas.push('<tr class="subacc"><td><button class="vlink clink" data-k="' + esc(g.k) + '" data-s="' + esc(c.hoja) + '">↳ Cuenta ' + esc(corto(c)) + '</button><span class="code">' + esc(c.cuenta) + '</span></td><td class="r">' + App.plata(saldo(c)) + '</td></tr>');
+      });
+    });
+    var ch = cheq(d), sc = sumaCh(ch), dis = chDisp(d), dif = chDif(d); tot += sc;
+    filas.push('<tr><td><button class="vlink clink" data-k="__cheques">Cheques en cartera</button><span class="code">' + ch.length + ' cheques · para depositar (' + dis.length + '): ' + App.plata(sumaCh(dis)) + ' · cobro diferido (' + dif.length + '): ' + App.plata(sumaCh(dif)) + '</span></td><td class="r strong">' + App.plata(sc) + '</td></tr>');
+    filas.push('<tr class="tot"><td>TOTAL CAJAS, BANCOS Y CHEQUES</td><td class="r">' + App.plata(tot) + '</td></tr>');
+    if (d.cobrar) {
+      filas.push('<tr><td>' + (App.puede('cobranzas') ? '<button class="vlink" id="ccob">Cuentas a cobrar</button>' : 'Cuentas a cobrar') + '<span class="code">Lo que está a cobrar en la calle · ' + d.cobrar.n + ' comprobantes</span></td><td class="r strong">' + App.plata(d.cobrar.total) + '</td></tr>');
+      filas.push('<tr class="tot grand"><td>TOTAL CON CUENTAS A COBRAR</td><td class="r">' + App.plata(tot + d.cobrar.total) + '</td></tr>');
+    }
+    var multi = listaGrupos(d).some(function (g) { return cuentasDe(g.k, d).length > 1; });
+    return '<section class="sec"><h2>Resumen de cajas</h2><div class="h2sub">Saldo actual de cada caja. Tocá una caja para ver su detalle.</div>' +
+      '<div class="card tblwrap"><table class="tbl sum"><thead><tr><th>Caja</th><th class="r">Saldo actual</th></tr></thead><tbody>' + filas.join('') + '</tbody></table>' +
+      (multi ? '<div class="acchint"><button class="linkbtn" id="cdesg">' + (st.desglose ? 'Ocultar el detalle de cada cuenta bancaria' : 'Ver el detalle de cada cuenta bancaria') + '</button></div>' : '') + '</div></section>';
+  }
+
+  function tarjetasCuentas(cs) {
+    return '<div class="accgrid">' + cs.map(function (c, i) {
+      var p = c.movs.filter(enPer), on = st.sub === c.hoja, off = st.sub !== '__ALL__' && !on;
+      return '<button class="acccard acc' + (i % 4) + (on ? ' on' : '') + (off ? ' dim' : '') + '" data-t="' + esc(c.hoja) + '">' +
+        '<div class="accname"><span class="accdot"></span>Cuenta ' + esc(corto(c)) + '</div><div class="accdesc">' + esc(c.cuenta) + '</div>' +
+        '<div class="accsaldo">' + App.plata(saldo(c)) + '</div>' +
+        '<div class="accmeta"><span class="in">+ ' + App.plata(ing(p)) + '</span> <span class="out">− ' + App.plata(egr(p)) + '</span></div>' +
+        '<div class="accmeta muted">Último movimiento: ' + (ultimo(c) ? App.fecha(ultimo(c)) : '–') + '</div></button>';
+    }).join('') + '</div><div class="acchint">' + (st.sub === '__ALL__' ? 'Se muestran los movimientos de las ' + cs.length + ' cuentas juntos. Tocá una cuenta para ver solo esa.' :
+      'Mostrando solo la cuenta ' + esc(corto(cs.filter(function (c) { return c.hoja === st.sub; })[0] || { hoja: st.sub })) + '. <button class="linkbtn" id="cvertodas">Ver todas las cuentas</button>') + '</div>';
+  }
+
+  function movimientos(d, cs, vis, todas) {
+    var r = rangoPer(), multi = !todas && cs.length > 1;
+    var titulo = todas ? 'Últimos movimientos de todas las cajas' : 'Movimientos: ' + etiqueta(st.grupo, d) + (st.sub !== '__ALL__' ? ' — cuenta ' + corto(cs.filter(function (c) { return c.hoja === st.sub; })[0] || { hoja: st.sub }) : '');
+    var l = movsDe(vis, true);
+    if (!l.length) {
+      var msg;
+      if (!vis.some(function (c) { return c.movs.length; })) msg = 'Todavía no hay movimientos cargados.';
+      else if (st.q) msg = 'Ningún movimiento coincide con la búsqueda.';
+      else { var u = vis.map(ultimo).filter(Boolean).sort().pop(); msg = 'Sin movimientos ' + esc(r.s) + '.' + (u ? ' Último movimiento: ' + App.fecha(u) + '.' : '') + ' <button class="linkbtn" id="cvertodo">Ver todos</button>'; }
+      return '<section class="sec"><h2>' + esc(titulo) + '</h2><div class="card empty">' + msg + '</div></section>';
+    }
+    var idx = function (c) { return cs.indexOf(c) % 4; };
+    var tag = function (c) { return (multi || (todas && cuentasDe(grupoDe(c.hoja), d).length > 1)) ? '<span class="acctag acc' + (todas ? cuentasDe(grupoDe(c.hoja), d).indexOf(c) % 4 : idx(c)) + '">' + esc(corto(c)) + '</span>' : ''; };
+    var ver = l.slice(0, st.n);
+    var filas = ver.map(function (x) {
+      var m = x.m, v = mov(m), entra = v >= 0;
+      var ley = m[3] ? esc(m[3]) : '<span class="muted">' + esc(TIPOS[m[1]] || 'Sin leyenda') + '</span>';
+      var comp = esc([m[1], m[2]].filter(Boolean).join(' ')) + (m[1] === 'REV' ? ' · reversión' : '');
+      var donde = todas ? etiqueta(grupoDe(x.c.hoja), d) : x.c.cuenta;
+      return '<tr class="mv"><td class="tfe">' + App.fecha(m[0]) + '</td><td class="tcu">' + tag(x.c) + esc(donde) + '</td>' +
+        '<td class="tle"><span class="ley">' + ley + '</span><span class="code">' + comp + '</span></td>' +
+        '<td class="tti"><span class="badge ' + (entra ? 'in' : 'out') + '">' + (entra ? 'Ingreso' : 'Egreso') + '</span></td>' +
+        '<td class="r tim ' + (entra ? 'in' : 'out') + '">' + (entra ? '+' : '−') + App.plata(Math.abs(v)) + '</td>' +
+        (!todas ? '<td class="r tsa">' + App.plata(m[6]) + '</td>' : '') +
+        '<td class="meta2">' + App.fecha(m[0]) + ' · ' + tag(x.c) + esc(todas ? donde : multi ? '' : '') + (!todas ? 'Saldo ' + App.plata(m[6]) : '') + '</td></tr>';
+    }).join('');
+    if (!todas && !st.q && r.d && ver.length === l.length) {
+      filas += vis.map(function (c) {
+        var v = saldoIni(c);
+        return '<tr class="mv inirow"><td class="tfe">' + App.fecha(diaAntes(r.d)) + '</td><td class="tcu">' + tag(c) + esc(c.cuenta) + '</td><td class="tle"><span class="ley"><b>Saldo inicial</b></span><span class="code">saldo acumulado con el que arrancó el período</span></td><td class="tti"></td>' +
+          '<td class="r tim"><b>' + App.plata(v) + '</b></td><td class="r tsa"><b>' + App.plata(v) + '</b></td><td class="meta2">' + App.fecha(diaAntes(r.d)) + ' · ' + tag(c) + 'saldo acumulado</td></tr>';
+      }).join('');
+    }
+    return '<section class="sec"><h2>' + esc(titulo) + '</h2><div class="h2sub">Del más reciente al más antiguo — ' + l.length + ' movimientos ' + esc(r.s) + (multi && st.sub === '__ALL__' ? ' de las ' + cs.length + ' cuentas' : '') + '</div>' +
+      '<div class="card tblwrap"><table class="tbl mvt"><thead><tr><th>Fecha</th><th>' + (todas ? 'Caja' : 'Cuenta') + '</th><th>Leyenda</th><th>Movimiento</th><th class="r">Importe</th>' + (!todas ? '<th class="r">Saldo cuenta</th>' : '') + '</tr></thead><tbody>' + filas + '</tbody></table></div>' +
+      (l.length > ver.length ? '<div class="more"><button class="btn sec sm" id="cmas">Ver más movimientos (' + (l.length - ver.length) + ' restantes)</button></div>' : '') + '</section>';
   }
 
   /* ---------- Mercado Pago automático ---------- */
   function avisoMp(el, caja) {
+    if (!caja) return;
     var s = caja.sync || {};
     var div = document.createElement('div');
     div.className = 'card pad'; div.style.marginBottom = '14px';
@@ -174,23 +296,68 @@
   }
 
   /* ---------- reportes ---------- */
-  function excelCajas(cajas) {
-    var r = rangoPer();
-    var hojas = [{ nombre: 'Saldos', filas: [['Caja', 'Saldo actual', 'Último movimiento']].concat(cajas.map(function (c) { var m = c.movs[c.movs.length - 1] || []; return [nom(c.hoja), m[6] || 0, App.fecha(m[0])]; })) }];
-    cajas.forEach(function (c) {
-      var f = filtrar(c);
-      hojas.push({ nombre: nom(c.hoja), filas: [['Fecha', 'Tipo', 'Comprobante', 'Leyenda', 'Debe', 'Haber', 'Saldo'], ['', '', '', 'Saldo inicial', '', '', f.inicial]].concat(f.sel.map(function (m) { return [App.fecha(m[0]), m[1], m[2], m[3], m[4], m[5], m[6]]; })) });
+  function excelCajas(d) {
+    var r = rangoPer(), cs = d.cajas || [];
+    var hojas = [{ nombre: 'Resumen', filas: [['Caja', 'Cuenta', 'Saldo inicial', 'Ingresos', 'Egresos', 'Saldo actual', 'Último movimiento']].concat(cs.map(function (c) {
+      var p = c.movs.filter(enPer); var si = saldoIni(c); return [App.titulo(c.hoja), c.cuenta, si == null ? '' : si, ing(p), egr(p), saldo(c), App.fecha(ultimo(c))];
+    })) }];
+    cs.forEach(function (c) {
+      var p = c.movs.filter(function (m) { return enPer(m) && (!st.q || App.norm(m[3] + ' ' + m[2] + ' ' + m[1]).indexOf(App.norm(st.q)) >= 0); });
+      var si = saldoIni(c);
+      hojas.push({ nombre: App.titulo(c.hoja).replace(/[\\/?*\[\]:]/g, '-'), filas: [['Fecha', 'Tipo', 'Comprobante', 'Leyenda', 'Debe', 'Haber', 'Saldo']].concat(si != null ? [['', '', '', 'Saldo inicial', '', '', si]] : []).concat(p.map(function (m) { return [App.fecha(m[0]), m[1], m[2], m[3], m[4], m[5], m[6]]; })) });
     });
-    App.excel('Cajas ' + textoPer().replace(/\//g, '-'), hojas);
+    App.excel('Cajas ' + r.t.replace(/\//g, '-'), hojas);
   }
-  function pdfCaja(caja) {
-    var f = filtrar(caja);
-    var ing = f.sel.reduce(function (a, m) { return a + Math.max(0, m[4] - m[5]); }, 0), egr = f.sel.reduce(function (a, m) { return a + Math.max(0, m[5] - m[4]); }, 0);
-    var fin = f.sel.length ? f.sel[f.sel.length - 1][6] : f.inicial;
-    var html = '<div class="pr-kpis"><div><span>Saldo inicial</span><b>' + App.plata(f.inicial) + '</b></div><div><span>Ingresos</span><b>' + App.plata(ing) + '</b></div><div><span>Egresos</span><b>' + App.plata(egr) + '</b></div><div><span>Saldo final</span><b>' + App.plata(fin) + '</b></div></div>' +
-      App.tablaPrint([{ t: 'Fecha' }, { t: 'Comprobante' }, { t: 'Leyenda' }, { t: 'Debe', r: 1 }, { t: 'Haber', r: 1 }, { t: 'Saldo', r: 1 }],
-        [['', '', '<b>Saldo inicial</b>', '', '', App.plata(f.inicial)]].concat(f.sel.map(function (m) { return [App.fecha(m[0]), esc(m[1] + ' ' + m[2]), esc(m[3]), m[4] ? App.plata(m[4]) : '', m[5] ? App.plata(m[5]) : '', App.plata(m[6])]; })), ['sub']);
-    App.imprimir('Caja ' + nom(caja.hoja), textoPer() + (st.q ? ' · búsqueda «' + st.q + '»' : ''), html);
+
+  /** Tabla de movimientos (del más viejo al más nuevo) para el PDF de una cuenta. */
+  function tablaCuentaPdf(c) {
+    var p = c.movs.filter(function (m) { return enPer(m) && (!st.q || App.norm(m[3] + ' ' + m[2] + ' ' + m[1]).indexOf(App.norm(st.q)) >= 0); });
+    var si = saldoIni(c), filas = [], cls = [];
+    if (si != null) { filas.push(['', '<b>Saldo inicial</b> <small>al ' + App.fecha(diaAntes(rangoPer().d)) + '</small>', '', '', App.plata(si)]); cls.push('ini'); }
+    p.forEach(function (m) {
+      var v = mov(m);
+      filas.push([App.fecha(m[0]), (m[3] ? esc(m[3]) : '<span style="color:#8A8698">' + esc(TIPOS[m[1]] || 'Sin leyenda') + '</span>') + '<br><small>' + esc([m[1], m[2]].filter(Boolean).join(' ')) + '</small>',
+        '<span class="bd ' + (v >= 0 ? 'in' : 'out') + '">' + (v >= 0 ? 'Ingreso' : 'Egreso') + '</span>', '<span class="' + (v >= 0 ? 'in' : 'out') + '">' + (v >= 0 ? '+' : '−') + App.plata(Math.abs(v)) + '</span>', App.plata(m[6])]);
+      cls.push('');
+    });
+    filas.push(['', 'Ingresos ' + App.plata(ing(p)) + ' · Egresos ' + App.plata(egr(p)), '', '', App.plata(p.length ? p[p.length - 1][6] : (si || saldo(c)))]); cls.push('tot');
+    return { html: App.tablaPrint([{ t: 'Fecha' }, { t: 'Leyenda y comprobante' }, { t: 'Tipo' }, { t: 'Importe', r: 1 }, { t: 'Saldo', r: 1 }], filas, cls), n: p.length };
+  }
+
+  function pdfCajas(d) {
+    var r = rangoPer(), todas = st.grupo === '__ALL__', html = '';
+    var pie = 'Movimiento = Debe − Haber: positivo es ingreso y negativo es egreso. Saldo inicial = saldo acumulado al cierre del día anterior al período. Cheques «para depositar»: la fecha del cheque ya llegó.';
+    if (todas) {
+      var ch = cheq(d), dis = chDisp(d), dif = chDif(d), cs = (d.cajas || []).filter(function (c) { return grupoDe(c.hoja) !== 'MP EN VIVO'; });
+      html += App.prKpis([['Saldo en cajas y bancos', App.plata(sumaCajas(d)), 'd'], ['Cheques en cartera (' + ch.length + ')', App.plata(sumaCh(ch))], ['Para depositar (' + dis.length + ')', App.plata(sumaCh(dis)), 'g'], ['Cobro diferido (' + dif.length + ')', App.plata(sumaCh(dif))]]);
+      var filas = [], cls = [], tot = 0, tI = 0, tE = 0;
+      cs.forEach(function (c) {
+        var p = c.movs.filter(enPer), si = saldoIni(c); tot += saldo(c); tI += ing(p); tE += egr(p);
+        filas.push(['<b>' + esc(etiqueta(grupoDe(c.hoja), d)) + (cuentasDe(grupoDe(c.hoja), d).length > 1 ? ' ' + esc(corto(c)) : '') + '</b><br><small>' + esc(c.cuenta) + '</small>', si == null ? '—' : App.plata(si), '<span class="in">' + App.plata(ing(p)) + '</span>', '<span class="out">' + App.plata(egr(p)) + '</span>', '<b>' + App.plata(saldo(c)) + '</b>']); cls.push('');
+      });
+      filas.push(['Cheques en cartera<br><small>' + ch.length + ' cheques · para depositar ' + App.plata(sumaCh(dis)) + ' · diferidos ' + App.plata(sumaCh(dif)) + '</small>', '', '', '', '<b>' + App.plata(sumaCh(ch)) + '</b>']); cls.push('');
+      tot += sumaCh(ch);
+      filas.push(['TOTAL CAJAS, BANCOS Y CHEQUES', '', App.plata(tI), App.plata(tE), App.plata(tot)]); cls.push('tot');
+      if (d.cobrar) {
+        filas.push(['Cuentas a cobrar<br><small>' + d.cobrar.n + ' comprobantes pendientes</small>', '', '', '', '<b>' + App.plata(d.cobrar.total) + '</b>']); cls.push('');
+        filas.push(['TOTAL CON CUENTAS A COBRAR', '', '', '', App.plata(tot + d.cobrar.total)]); cls.push('grand');
+      }
+      html += App.prSec('Resumen de cajas', 'Saldo actual y movimientos ' + r.s) + App.tablaPrint([{ t: 'Caja' }, { t: 'Saldo inicial', r: 1 }, { t: 'Ingresos', r: 1 }, { t: 'Egresos', r: 1 }, { t: 'Saldo actual', r: 1 }], filas, cls);
+      cs.forEach(function (c) {
+        var t = tablaCuentaPdf(c);
+        html += App.prSec(etiqueta(grupoDe(c.hoja), d) + (cuentasDe(grupoDe(c.hoja), d).length > 1 ? ' — cuenta ' + corto(c) : ''), c.cuenta + ' · ' + t.n + ' movimientos ' + r.s, true, 'Saldo actual ' + App.plata(saldo(c))) + t.html;
+      });
+      return App.imprimir('Todas las cajas', cap(r.t) + (st.q ? ' · búsqueda «' + st.q + '»' : ''), html, { pie: pie });
+    }
+    var cs2 = cuentasDe(st.grupo, d), vis = st.sub !== '__ALL__' ? cs2.filter(function (c) { return c.hoja === st.sub; }) : cs2;
+    var todos = []; vis.forEach(function (c) { todos = todos.concat(c.movs.filter(enPer)); });
+    var si = vis.reduce(function (a, c) { var s = saldoIni(c); return s == null ? null : (a || 0) + s; }, r.d ? 0 : null);
+    html += App.prKpis([[si != null ? 'Saldo inicial (al ' + ddmm(diaAntes(r.d)) + ')' : 'Movimientos', si != null ? App.plata(si) : String(todos.length)], ['Ingresos', App.plata(ing(todos)), 'g'], ['Egresos', App.plata(egr(todos)), 'w'], ['Saldo actual', App.plata(vis.reduce(function (a, c) { return a + saldo(c); }, 0)), 'd']]);
+    vis.forEach(function (c, i) {
+      var t = tablaCuentaPdf(c);
+      html += App.prSec(vis.length > 1 || cs2.length > 1 ? 'Cuenta ' + corto(c) : 'Movimientos', c.cuenta + ' · ' + t.n + ' movimientos ' + r.s, i > 0, 'Saldo actual ' + App.plata(saldo(c))) + t.html;
+    });
+    App.imprimir('Caja: ' + etiqueta(st.grupo, d) + (st.sub !== '__ALL__' ? ' ' + corto(vis[0]) : ''), cap(r.t) + (st.q ? ' · búsqueda «' + st.q + '»' : ''), html, { pie: pie });
   }
   function excelCheques(cheques, bcra) {
     App.excel('Cheques en cartera ' + App.fecha(App.hoyISO()).replace(/\//g, '-'), [{ nombre: 'Cheques', filas: [['N° interno', 'N° cheque', 'Fecha', 'Depositar antes de', 'Banco', 'Cliente', 'CUIT', 'Importe', 'Estado', 'BCRA situación', 'BCRA estado', 'Rechazos']]
@@ -198,10 +365,15 @@
   }
   function pdfCheques(cheques, bcra) {
     var l = cheques.slice().sort(function (a, b) { return (a.depositar || a.fecha).localeCompare(b.depositar || b.fecha); });
-    var tot = l.reduce(function (a, c) { return a + c.importe; }, 0);
-    var filas = l.map(function (c) { var b = bcraDe(c, bcra) || {}; return [App.fecha(c.depositar), App.fecha(c.fecha), esc(c.banco + ' ' + c.numero), esc(c.cliente), esc(estadoCheque(c)[1]), esc((b.situacion || '—') + ((b.rechazos || []).length ? ' · ' + b.rechazos.length + ' rech.' : '')), App.plata(c.importe)]; });
-    filas.push(['', '', '', '<b>Total</b>', '', '', '<b>' + App.plata(tot) + '</b>']);
+    var tot = l.reduce(function (a, c) { return a + c.importe; }, 0), h = App.hoyISO();
+    var dis = l.filter(function (c) { return c.fecha && c.fecha <= h; }), urg = l.filter(function (c) { var e = estadoCheque(c)[0]; return e === 'urg' || e === 'venc'; });
+    var s = function (x) { return x.reduce(function (a, c) { return a + c.importe; }, 0); };
+    var filas = l.map(function (c) { var b = bcraDe(c, bcra) || {}, e = estadoCheque(c); return [App.fecha(c.depositar), App.fecha(c.fecha), esc(c.banco) + '<br><small>N° ' + esc(c.numero) + '</small>', esc(c.cliente) + (c.cuit ? '<br><small>CUIT ' + esc(c.cuit) + '</small>' : ''), '<span class="bd ' + (e[0] === 'ok' ? 'in' : e[0] === 'dif' ? '' : 'out') + '">' + esc(e[1]) + '</span>', esc((b.situacion || '—') + ((b.rechazos || []).length ? ' · ' + b.rechazos.length + ' rech.' : '')), '<b>' + App.plata(c.importe) + '</b>']; });
+    filas.push(['', '', '', 'TOTAL EN CARTERA (' + l.length + ' cheques)', '', '', App.plata(tot)]);
     var clases = l.map(function (c) { var e = estadoCheque(c)[0]; return e === 'urg' || e === 'venc' ? 'old' : ''; }); clases.push('tot');
-    App.imprimir('Cheques en cartera', l.length + ' cheques al ' + App.fecha(App.hoyISO()), App.tablaPrint([{ t: 'Depositar antes' }, { t: 'Fecha' }, { t: 'Banco y N°' }, { t: 'Cliente' }, { t: 'Estado' }, { t: 'BCRA' }, { t: 'Importe', r: 1 }], filas, clases));
+    var html = App.prKpis([['Total en cartera (' + l.length + ')', App.plata(tot), 'd'], ['Para depositar (' + dis.length + ')', App.plata(s(dis)), 'g'], ['Urgentes (' + urg.length + ')', App.plata(s(urg)), 'w'], ['Diferidos (' + (l.length - dis.length) + ')', App.plata(tot - s(dis))]]) +
+      App.prSec('Cheques en cartera', 'Ordenados por fecha límite para depositar') +
+      App.tablaPrint([{ t: 'Depositar antes' }, { t: 'Fecha' }, { t: 'Banco' }, { t: 'Cliente' }, { t: 'Estado' }, { t: 'BCRA' }, { t: 'Importe', r: 1 }], filas, clases);
+    App.imprimir('Cheques en cartera', l.length + ' cheques al ' + App.fecha(h), html, { pie: 'Para depositar = la fecha del cheque ya llegó. Urgente = quedan 7 días o menos para depositarlo (en naranja). BCRA = peor situación del librador en la Central de Deudores según la última consulta automática.' });
   }
 })();

@@ -156,7 +156,7 @@
         '</div>';
     }).join('');
     var t = clientes.length === 1 ? 'PC ' + pl.numero + '-' + clientes[0].nro + ' ' + (clientes[0].razon || clientes[0].cod) : 'Planilla de carga N° ' + pl.numero;
-    App.imprimir(t, precios ? '' : 'sin precios', html);
+    App.imprimir(t, precios ? '' : 'sin precios', html, { sinCabecera: true });
   }
 
   /* ---------- pendientes de factura ---------- */

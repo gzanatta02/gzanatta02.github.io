@@ -380,10 +380,16 @@
     }).catch(function (e) { App.toast(e.message, true); });
   };
   /** Muestra un documento listo para imprimir o «Guardar como PDF». */
-  App.imprimir = function (titulo, sub, html) {
+  var SEC_PR = { cajas: 'Cajas', cobranzas: 'Cobranzas', gastos: 'Gastos por socio y sociedad', carga: 'Planilla de carga', admin: 'Administración' };
+  /** Arma el documento y abre «Imprimir / Guardar como PDF». opts.sinCabecera: el html trae su propio encabezado. */
+  App.imprimir = function (titulo, sub, html, opts) {
+    opts = opts || {};
     var viejo = document.getElementById('print'); if (viejo) viejo.remove();
     var d = document.createElement('div'); d.id = 'print';
-    d.innerHTML = '<div class="pr-head"><div><div class="pr-brand">UNITUR</div><h1>' + esc(titulo) + '</h1>' + (sub ? '<div class="pr-sub">' + esc(sub) + '</div>' : '') + '</div><div class="pr-date">Emitido ' + new Date().toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' }) + '<br>' + esc(App.user ? App.user.nombre : '') + '</div></div>' + html;
+    var sec = SEC_PR[document.body.dataset.sec] || '';
+    d.innerHTML = (opts.sinCabecera ? '' : '<div class="pr-head"><div><div class="pr-brand"><i>U</i>UNITUR' + (sec ? ' · ' + esc(sec) : '') + '</div><h1>' + esc(titulo) + '</h1>' + (sub ? '<div class="pr-sub">' + esc(sub) + '</div>' : '') + '</div>' +
+      '<div class="pr-date"><b>Fecha de corte: ' + App.fecha(App.hoyISO()) + '</b>Emitido ' + new Date().toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' }) + (App.user ? '<br>por ' + esc(App.user.nombre) : '') + '</div></div>') + html +
+      (opts.pie ? '<div class="pr-note">' + opts.pie + '</div>' : '');
     document.body.appendChild(d);
     document.body.classList.add('imprimiendo');
     var listo = false;
@@ -392,6 +398,10 @@
     var t0 = document.title; document.title = App.nombreArchivo(titulo + (sub ? ' - ' + sub : ''));
     setTimeout(function () { window.print(); document.title = t0; setTimeout(function () { if (!matchMedia('print').matches) fin(); }, 1500); }, 60);
   };
+  /** Tarjetas de totales para documentos: [[etiqueta, valor, clase(g|w|d)]] */
+  App.prKpis = function (l) { return '<div class="pr-kpis">' + l.map(function (k) { return '<div class="' + (k[2] || '') + '"><span>' + esc(k[0]) + '</span><b>' + k[1] + '</b></div>'; }).join('') + '</div>'; };
+  /** Título de sección para documentos. */
+  App.prSec = function (t, sub, salto, der) { return '<div class="pr-h2' + (salto ? ' pr-break' : '') + '">' + esc(t) + (der ? '<small>' + der + '</small>' : '') + '</div>' + (sub ? '<div class="pr-h2s">' + esc(sub) + '</div>' : ''); };
   /** Tabla simple para documentos impresos. cols: [{t, r (derecha)}], filas: [[...]], clases opcionales por fila. */
   App.tablaPrint = function (cols, filas, clases) {
     return '<table class="pr-tbl"><thead><tr>' + cols.map(function (c) { return '<th' + (c.r ? ' class="r"' : '') + '>' + esc(c.t) + '</th>'; }).join('') + '</tr></thead><tbody>' +
@@ -399,7 +409,7 @@
   };
 
   /* ---------- arranque ---------- */
-  App.VERSION = '1.4.0';
+  App.VERSION = '1.5.0';
   App.iniciar = function () {
     window.addEventListener('hashchange', function () { App.ir(); });
     window.addEventListener('online', function () { var o = $('#offline'); if (o) o.hidden = true; });
