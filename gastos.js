@@ -160,8 +160,11 @@
     var qi = $('#gq', main);
     qi.oninput = function () { st.q = qi.value; esperar(function () { var pos = qi.selectionStart; pintar(main, d); var n = $('#gq', main); n.focus(); n.setSelectionRange(pos, pos); }); };
     var bm = $('#gmas', main); if (bm) bm.onclick = function () { st.n += 200; pintar(main, d); };
-    $('#ginf', main).onclick = function () { informe(delMes, socios, socs); };
-    $('#gxls', main).onclick = function () { excel(delMes, socios, socs); };
+    // Informes con el mismo formato que el artefacto «Gastos por socio y sociedad» (gastos-informes.js)
+    var paraInforme = function () { return filas.filter(function (r) { return st.ent === '__socios' ? r.tipo === 'Socio' : st.ent === '__soc' ? r.tipo === 'Sociedad' : true; }); };
+    var perInf = st.mes === 'todo' ? '' : st.mes, entInf = st.ent && st.ent.indexOf('__') !== 0 ? st.ent : '';
+    $('#ginf', main).onclick = function (ev) { App.GastosInformes.pdf(paraInforme(), perInf, entInf, ev.currentTarget); };
+    $('#gxls', main).onclick = function (ev) { App.GastosInformes.excel(paraInforme(), perInf, ev.currentTarget); };
     if (edita) {
       $('#gnuevo', main).onclick = function () { form(null, d, main); };
       App.$$('.row[data-id]', main).forEach(function (r) {
