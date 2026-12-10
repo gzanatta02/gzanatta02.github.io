@@ -156,7 +156,7 @@
     $('#kxls', main).onclick = function () { excel(filas, vends); };
     $('#kpdf', main).onclick = function () { pdf(sel, st.vend); };
     App.$$('#vtabs .chip, .kb-rr[data-v]', main).forEach(function (b) { b.onclick = function () { st.vend = b.dataset.v; pintar(main, d); window.scrollTo(0, 0); }; });
-    App.$$('.kb-r[data-comp]', main).forEach(function (el) { el.onclick = function () { detalle(filas.filter(function (r) { return r.comp === el.dataset.comp; })[0]); }; });
+    App.$$('.kb-r[data-comp]', main).forEach(function (el) { el.onclick = function () { detalle(filas.filter(function (r) { return String(r.comp) === el.dataset.comp; })[0]); }; });
     var qi = $('#kq', main);
     qi.oninput = function () { st.q = qi.value; esperar(function () { var pos = qi.selectionStart; pintar(main, d); var n = $('#kq', main); n.focus(); n.setSelectionRange(pos, pos); }); };
   }

@@ -441,12 +441,14 @@
   };
 
   /* ---------- arranque ---------- */
-  App.VERSION = '1.8.1';
+  App.VERSION = '1.8.2';
   App.iniciar = function () {
     window.addEventListener('hashchange', function () { App.ir(); });
     window.addEventListener('online', function () { var o = $('#offline'); if (o) o.hidden = true; });
     window.addEventListener('offline', function () { var o = $('#offline'); if (o) o.hidden = false; });
-    if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(function () { });
+    if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').then(function (reg) { reg.update(); }).catch(function () { });
+    // cuando se instala una versión nueva de la app, recargar una vez para usarla
+    if ('serviceWorker' in navigator && navigator.serviceWorker.controller) { var recargada = false; navigator.serviceWorker.addEventListener('controllerchange', function () { if (recargada) return; recargada = true; location.reload(); }); }
     if (!App.token) return App.pantallaLogin();
     App.armar();
     // Validar sesión y traer permisos actualizados
