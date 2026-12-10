@@ -77,35 +77,43 @@
       '<div class="kpi w"><div class="l">Con más de 30 días</div><div class="v">' + App.plata(suma(old, 'pend')) + '</div><div class="s">' + old.length + ' comprobantes</div></div>' +
       '<div class="kpi"><div class="l">Facturado original</div><div class="v">' + App.plata(suma(sel, 'imp')) + '</div></div></div>';
 
+    var pct = function (a, b) { return b ? Math.round(a / b * 100) : 0; };
     if (!st.vend && !q) {
-      html += '<section><h2>Resumen por vendedor</h2><div class="card list">' + vends.map(function (v) {
-        var x = filas.filter(function (r) { return r.vend === v; }), sal = suma(x, 'pend'), sv = suma(x.filter(viejo), 'pend');
-        return '<div class="row click" data-v="' + esc(v) + '"><div class="t">' + esc(App.titulo(v)) + '</div><div class="a">' + App.plata(sal) + '</div><div class="m"><span>' + x.length + ' comprobantes</span><span class="wrn">+30 días: ' + App.plata(sv) + (sal ? ' (' + Math.round(sv / sal * 100) + ' %)' : '') + '</span></div></div>';
-      }).join('') + '<div class="row tot"><div class="t">Total</div><div class="a">' + App.plata(suma(filas, 'pend')) + '</div></div></div></section>';
+      var totP = suma(filas, 'pend');
+      html += '<section><h2 class="kb-h">Resumen por vendedor</h2><div class="card kb-res">' +
+        '<div class="kb-rh"><span>Vendedor</span><span class="n">Comprob.</span><span class="n hide-s">Facturado</span><span class="n">Pendiente</span><span class="n">+30 días</span></div>' +
+        vends.map(function (v, i) {
+          var x = filas.filter(function (r) { return r.vend === v; }), sal = suma(x, 'pend'), sv = suma(x.filter(viejo), 'pend');
+          return '<div class="kb-rr click" data-v="' + esc(v) + '"><span class="vn"><i class="dot c' + (i % 6) + '"></i>' + esc(App.titulo(v)) + '<em class="bar"><b style="width:' + pct(sal, totP) + '%"></b></em></span><span class="n">' + x.length + '</span><span class="n hide-s">' + App.plata(suma(x, 'imp')) + '</span><span class="n strong">' + App.plata(sal) + '</span><span class="n wrn">' + App.plata(sv) + '<small>' + pct(sv, sal) + ' %</small></span></div>';
+        }).join('') +
+        '<div class="kb-rr tot"><span class="vn">Total</span><span class="n">' + filas.length + '</span><span class="n hide-s">' + App.plata(suma(filas, 'imp')) + '</span><span class="n">' + App.plata(totP) + '</span><span class="n">' + App.plata(suma(filas.filter(viejo), 'pend')) + '</span></div></div></section>';
     }
 
-    // detalle agrupado por cliente
-    var porCli = {};
-    sel.forEach(function (r) { var k = r.cod + '|' + r.razon; (porCli[k] = porCli[k] || []).push(r); });
-    var grupos = Object.keys(porCli).map(function (k) { return porCli[k].sort(function (a, b) { return a.emi.localeCompare(b.emi); }); })
-      .sort(function (a, b) { return suma(b, 'pend') - suma(a, 'pend'); });
-    html += '<section><h2>Detalle por cliente</h2>';
-    if (!grupos.length) html += '<div class="card empty">No hay comprobantes para mostrar.</div>';
-    else html += '<div class="card list">' + grupos.map(function (g) {
-      var s = '<div class="row sub"><div class="t">' + esc(g[0].razon) + ' <span class="muted" style="font-weight:500">' + esc(g[0].cod) + '</span></div><div class="a">' + App.plata(suma(g, 'pend')) + '</div>' +
-        '<div class="m"><span>' + esc(App.titulo(g[0].vend)) + '</span><span>' + g.length + ' comprobante' + (g.length > 1 ? 's' : '') + '</span></div></div>';
-      return s + g.map(function (r) {
-        var dd = App.dias(r.emi);
-        return '<div class="row ' + (viejo(r) ? 'old' : '') + '"><div class="t" style="font-weight:500">' + esc(r.comp) + '</div><div class="a">' + App.plata(r.pend) + '</div>' +
-          '<div class="m"><span>Emitida ' + App.fecha(r.emi) + '</span><span class="' + (viejo(r) ? 'wrn' : '') + '"><b>' + dd + ' días</b></span>' + (r.imp !== r.pend ? '<span>de ' + App.plata(r.imp) + '</span>' : '') + '</div></div>';
-      }).join('');
-    }).join('') + '</div>';
-    html += '</section><p class="stamp">Datos de «Cobranzas a realizar - Datos». Días = desde la emisión hasta hoy. Actualizado ' + new Date(d.actualizado).toLocaleString('es-AR') + '.</p>';
+    // detalle: por vendedor y, dentro, por cliente (igual que el reporte)
+    var vSel = []; sel.forEach(function (r) { if (vSel.indexOf(r.vend) < 0) vSel.push(r.vend); }); vSel.sort();
+    if (!sel.length) html += '<div class="card empty">No hay comprobantes para mostrar.</div>';
+    vSel.forEach(function (v) {
+      var x = sel.filter(function (r) { return r.vend === v; }), xo = x.filter(viejo);
+      html += '<section class="kb-v"><div class="kb-vh"><h2>Vendedor: ' + esc(App.titulo(v)) + '</h2><div class="kb-vk"><span>' + x.length + ' comprob.</span><span>Pendiente <b>' + App.plata(suma(x, 'pend')) + '</b></span>' + (xo.length ? '<span class="wrn">+30 días <b>' + App.plata(suma(xo, 'pend')) + '</b></span>' : '') + '</div></div>' +
+        '<div class="card kb-t"><div class="kb-th"><span>Emisión</span><span>Vence</span><span class="n">Días</span><span>Comprobante</span><span class="n">Facturado</span><span class="n">Pendiente</span></div>';
+      grupos(x).forEach(function (g) {
+        var sp = suma(g, 'pend'), si = suma(g, 'imp');
+        html += '<div class="kb-cli"><div class="kb-ch"><span class="nm">' + esc(g[0].razon) + '</span><span class="cd">' + esc(g[0].cod) + ' · ' + g.length + ' comprobante' + (g.length > 1 ? 's' : '') + '</span></div>' +
+          g.map(function (r) {
+            var dd = App.dias(r.emi), o = viejo(r);
+            return '<div class="kb-r' + (o ? ' old' : '') + '"><span class="e">' + App.fecha(r.emi) + '</span><span class="vc"><small>vence </small>' + App.fecha(venc(r)) + '</span><span class="n d"><i class="pill' + (o ? ' w' : '') + '">' + dd + ' d</i></span><span class="cp">' + esc(r.comp) + '</span><span class="n fa"><small>de </small>' + App.plata(r.imp) + '</span><span class="n pe">' + App.plata(r.pend) + '</span></div>';
+          }).join('') +
+          '<div class="kb-sub"><span class="lb">Subtotal ' + esc(g[0].razon) + '</span><span class="n fa"><small>Facturado </small>' + App.plata(si) + '</span><span class="n pe"><small>Pendiente </small>' + App.plata(sp) + '</span></div></div>';
+      });
+      html += '<div class="kb-tot"><span class="lb">TOTAL ' + esc(v) + '</span><span class="n fa"><small>Facturado </small>' + App.plata(suma(x, 'imp')) + '</span><span class="n pe"><small>Pendiente </small>' + App.plata(suma(x, 'pend')) + '</span></div></div></section>';
+    });
+    html += '<p class="kb-note">Vencimiento = emisión + 30 días. Días = desde la emisión hasta hoy. Marcado en naranja: más de 30 días desde la emisión.</p>';
+    html += '<p class="stamp">Datos de «Cobranzas a realizar - Datos». Actualizado ' + new Date(d.actualizado).toLocaleString('es-AR') + '.</p>';
     main.innerHTML = html;
 
     $('#kxls', main).onclick = function () { excel(filas, vends); };
     $('#kpdf', main).onclick = function () { pdf(sel, st.vend); };
-    App.$$('#vtabs .chip, .row[data-v]', main).forEach(function (b) { b.onclick = function () { st.vend = b.dataset.v; pintar(main, d); window.scrollTo(0, 0); }; });
+    App.$$('#vtabs .chip, .kb-rr[data-v]', main).forEach(function (b) { b.onclick = function () { st.vend = b.dataset.v; pintar(main, d); window.scrollTo(0, 0); }; });
     var qi = $('#kq', main);
     qi.oninput = function () { st.q = qi.value; esperar(function () { var pos = qi.selectionStart; pintar(main, d); var n = $('#kq', main); n.focus(); n.setSelectionRange(pos, pos); }); };
   }

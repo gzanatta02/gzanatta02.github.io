@@ -250,9 +250,9 @@
     var side = items.map(function (n) { return '<a href="#/' + n.r + '" data-r="' + n.r + '">' + App.icono(n.i) + (n.largo || n.t) + '</a>'; }).join('');
     if (App.esAdmin()) side += '<div class="sep"></div><div class="lbl">Administración</div>' + NAV_ADMIN.map(function (n) { return '<a href="#/' + n.r + '" data-r="' + n.r + '">' + App.icono(n.i) + n.t + '</a>'; }).join('');
     side += '<div class="sep"></div><a href="#/perfil" data-r="perfil">' + App.icono('llave') + 'Mi cuenta</a>';
-    var bot = items.slice(0, 4).map(function (n) { return '<a href="#/' + n.r + '" data-r="' + n.r + '"><span class="pill">' + App.icono(n.i) + '</span>' + n.t + '</a>'; }).join('');
-    var resto = items.slice(4).length || App.esAdmin();
-    bot += '<a href="#/' + (resto ? 'mas' : 'perfil') + '" data-r="' + (resto ? 'mas' : 'perfil') + '"><span class="pill">' + App.icono(resto ? 'mas' : 'admin') + '</span>' + (resto ? 'Más' : 'Cuenta') + '</a>';
+    // botonera: Cobranzas (izq.) · cajoncito con todos los accesos (centro) · Cajas (der.)
+    var lado = function (r) { var n = items.filter(function (x) { return x.r === r; })[0] || items.filter(function (x) { return x.r === 'inicio'; })[0]; return '<a class="bn-l" href="#/' + n.r + '" data-r="' + n.r + '" data-sec="' + n.r + '"><span class="bn-ic">' + App.icono(n.i) + '</span>' + n.t + '</a>'; };
+    var bot = lado('cobranzas') + '<button class="bn-c" id="bcajon" aria-label="Todos los accesos" aria-expanded="false"><span class="bn-dots">' + '<i></i>'.repeat(9) + '</span></button>' + lado(App.puede('cajas') ? 'cajas' : 'inicio');
     $('#app').innerHTML =
       '<header class="top"><div class="toprow"><a href="#/inicio" style="text-decoration:none;color:inherit;display:flex;align-items:center;gap:10px"><div class="logo">U</div></a>' +
       '<div class="ttl"><div class="brand">UNITUR</div><small id="subttl"></small></div>' +
@@ -260,11 +260,33 @@
       '<button class="iconbtn" id="bsalir" title="Salir" aria-label="Salir">' + App.icono('salir') + '</button></div></header>' +
       '<div id="offline" class="offline" hidden>Sin conexión — se muestran los últimos datos guardados</div>' +
       '<div class="layout"><nav class="sidenav">' + side + '</nav><main id="main"></main></div>' +
-      '<nav class="botnav">' + bot + '</nav>';
+      '<nav class="botnav">' + bot + '</nav><div class="cajon" id="cajon" hidden><div class="cajon-bg" data-cerrar></div><div class="cajon-panel" role="dialog" aria-label="Todos los accesos"><div class="cajon-asa" data-cerrar></div><div class="cajon-tit">Todos los accesos</div><div class="cajon-grid" id="cajonGrid"></div></div></div>';
     $('#bsalir').onclick = function () { App.confirmar('Salir', '¿Cerrar la sesión en este dispositivo?', 'Salir').then(function (s) { if (s) App.salir(); }); };
+    $('#bcajon').onclick = function () { App.cajon(true); };
+    App.$$('#cajon [data-cerrar]').forEach(function (x) { x.onclick = function () { App.cajon(false); }; });
     $('#brefresh').onclick = function () { App.datos = {}; App.datosTxt = {}; App.ir(true); };
     App.ir();
   };
+
+  /** Tarjetitas con todos los accesos (las usa el cajón y la pantalla «Más»). */
+  App.accesos = function () {
+    var t = function (r, txt, ic, sec, tag) { return '<a class="acc-t" href="#/' + r + '" data-r="' + r + '" data-sec="' + sec + '"><span class="acc-ic">' + App.icono(ic) + '</span><span class="acc-n">' + txt + '</span>' + (tag ? '<span class="acc-tag">' + tag + '</span>' : '') + '</a>'; };
+    var h = App.navPermitida().map(function (n) { return t(n.r, n.largo && n.largo.length < 20 ? n.largo : n.t, n.i, n.r); }).join('');
+    if (App.esAdmin()) h += NAV_ADMIN.map(function (n) { return t(n.r, n.t, n.i, 'admin', 'admin'); }).join('');
+    return h + t('perfil', 'Mi cuenta', 'llave', 'perfil');
+  };
+  App.cajon = function (abrir) {
+    var c = $('#cajon'); if (!c) return;
+    var b = $('#bcajon');
+    if (abrir) {
+      var actual = (location.hash || '#/inicio').replace(/^#\//, '').split('/')[0];
+      $('#cajonGrid').innerHTML = App.accesos();
+      App.$$('#cajonGrid .acc-t').forEach(function (a) { if (a.dataset.r.split('/')[0] === actual) a.classList.add('on'); a.addEventListener('click', function () { App.cajon(false); }); });
+      c.hidden = false; requestAnimationFrame(function () { c.classList.add('abierto'); });
+    } else { c.classList.remove('abierto'); setTimeout(function () { if (!c.classList.contains('abierto')) c.hidden = true; }, 260); }
+    if (b) { b.setAttribute('aria-expanded', abrir ? 'true' : 'false'); b.classList.toggle('abierto', !!abrir); }
+  };
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') App.cajon(false); });
 
   App.ruta = function (nombre, fn) { App.rutas[nombre] = fn; };
 
@@ -278,10 +300,11 @@
     var sec = { cajas: 'cajas', cobranzas: 'cobranzas', gastos: 'gastos', carga: 'carga', ventas: 'ventas', totals: 'totals' }[nombre];
     if (!fn || (sec && !App.puede(sec)) || (nombre.indexOf('admin/') === 0 && !App.esAdmin())) { location.hash = '#/inicio'; return; }
     document.body.dataset.sec = sec || (nombre.indexOf('admin') === 0 ? 'admin' : '');
-    var extra = App.navPermitida().slice(4).map(function (n) { return n.r; });
-    var enMas = nombre === 'mas' || nombre === 'perfil' || nombre.indexOf('admin/') === 0 || extra.indexOf(nombre) >= 0;
+    App.cajon(false);
     App.$$('.sidenav a').forEach(function (a) { a.classList.toggle('on', a.dataset.r === nombre); });
-    App.$$('.botnav a').forEach(function (a) { var r = a.dataset.r; a.classList.toggle('on', r === nombre || ((r === 'mas' || r === 'perfil') && enMas)); });
+    var enLado = false;
+    App.$$('.botnav a').forEach(function (a) { var on = a.dataset.r === nombre; if (on) enLado = true; a.classList.toggle('on', on); });
+    var bc = $('#bcajon'); if (bc) bc.classList.toggle('on', !enLado);
     var sub = $('#subttl'); if (sub) sub.textContent = App.user.nombre;
     var main = $('#main');
     main.innerHTML = '<div class="spin"></div>';
@@ -347,12 +370,7 @@
 
   /* ---------- Más (celular) ---------- */
   App.ruta('mas', function (main) {
-    var items = App.navPermitida().slice(4);
-    var html = '<div class="ph"><div><h1>Más</h1></div></div><div class="card list">';
-    items.forEach(function (n) { html += '<a class="row click" style="text-decoration:none;color:inherit" href="#/' + n.r + '"><span class="t">' + (n.largo || n.t) + '</span><span class="a gray">›</span></a>'; });
-    if (App.esAdmin()) NAV_ADMIN.forEach(function (n) { html += '<a class="row click" style="text-decoration:none;color:inherit" href="#/' + n.r + '"><span class="t">' + n.t + ' <span class="tag">admin</span></span><span class="a gray">›</span></a>'; });
-    html += '<a class="row click" style="text-decoration:none;color:inherit" href="#/perfil"><span class="t">Mi cuenta</span><span class="a gray">›</span></a></div>';
-    main.innerHTML = html;
+    main.innerHTML = '<div class="ph"><div><h1>Todos los accesos</h1></div></div><div class="cajon-grid suelto">' + App.accesos() + '</div>';
   });
 
   /* ---------- Mi cuenta ---------- */
@@ -423,7 +441,7 @@
   };
 
   /* ---------- arranque ---------- */
-  App.VERSION = '1.7.0';
+  App.VERSION = '1.8.0';
   App.iniciar = function () {
     window.addEventListener('hashchange', function () { App.ir(); });
     window.addEventListener('online', function () { var o = $('#offline'); if (o) o.hidden = true; });
