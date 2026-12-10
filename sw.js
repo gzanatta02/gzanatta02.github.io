@@ -1,6 +1,6 @@
 // Guarda la app en el teléfono para que abra rápido y sin conexión.
 // Los datos NO pasan por acá: se piden siempre al backend.
-var VERSION = 'unitur-1.8.0';
+var VERSION = 'unitur-1.8.1';
 var ARCHIVOS = ['./', 'index.html', 'app.css', 'config.js', 'core.js', 'cajas.js', 'cobranzas.js', 'gastos.js', 'carga.js', 'admin.js', 'ventas.js', 'ventas-vista.js', 'gastos-informes.js',
   'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'vendor/xlsx.full.min.js', 'vendor/exceljs.min.js', 'vendor/d3.min.js'];
 

@@ -518,3 +518,24 @@ body[data-sec=totals] #print{--accd:#8E4520}
 .acc-t[data-sec=totals]{--t-bg:#FFF4DC;--t-c:#B7791F}
 .acc-t[data-sec=admin]{--t-bg:#EEF0F3;--t-c:#4B5563}
 .acc-t[data-sec=perfil]{--t-bg:#FDEAF1;--t-c:#C2497A}
+
+/* ventanita detalle de factura (Cobranzas) */
+.kb-r[data-comp]{cursor:pointer;transition:background .15s}
+.kb-r[data-comp]:hover{background:#F4F9FF}.kb-r.old[data-comp]:hover{background:#FFE6D6}
+.kb-r[data-comp] .cp{text-decoration:underline dotted #9DB8D8;text-underline-offset:3px}
+.fd .sheet{max-width:520px}
+.fd-cab{background:linear-gradient(135deg,#E5F0FC,#F2F7FD);border-radius:18px;padding:14px;margin-bottom:14px}
+.fd-cli b{display:block;font-size:15.5px;color:#163E6B}.fd-cli span{font-size:12px;color:var(--gray)}
+.fd-kp{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+.fd-kp.dos{grid-template-columns:1fr 1fr}
+.fd-kp div{background:#fff;border-radius:12px;padding:7px 10px}
+.fd-kp span{display:block;font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+.fd-kp b{font-variant-numeric:tabular-nums;font-size:14px}
+.fd-kp .w b{color:var(--warn)}.fd-kp .pe b{color:#1F4E82;font-size:16px}
+.fd-h{display:flex;justify-content:space-between;align-items:baseline;font-weight:800;color:#1F4E82;margin:4px 2px 6px}.fd-h span{font-size:12px;font-weight:600;color:var(--gray)}
+.fd-l{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center;padding:9px 4px;border-bottom:1px dashed #E6ECF3}
+.fd-l .a{font-weight:600;font-size:13.5px;min-width:0;overflow-wrap:anywhere}.fd-l small{display:block;font-weight:500;font-size:12px;color:var(--gray)}
+.fd-l .n{font-weight:700}.fd-l.x .a{color:var(--gray);font-weight:500}
+.fd-t{display:flex;justify-content:space-between;align-items:center;margin-top:8px;padding:11px 12px;border-radius:14px;background:#DCEAFA;color:#163E6B;font-weight:800}
+.fd-t b{font-variant-numeric:tabular-nums;font-size:16px}
+.fd-vacio{padding:18px 8px;text-align:center;color:var(--gray);font-size:13.5px}

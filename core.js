@@ -441,7 +441,7 @@
   };
 
   /* ---------- arranque ---------- */
-  App.VERSION = '1.8.0';
+  App.VERSION = '1.8.1';
   App.iniciar = function () {
     window.addEventListener('hashchange', function () { App.ir(); });
     window.addEventListener('online', function () { var o = $('#offline'); if (o) o.hidden = true; });
