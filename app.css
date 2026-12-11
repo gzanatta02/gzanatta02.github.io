@@ -1,3 +1,5 @@
+:root{color-scheme:only light}
+html,body{color-scheme:only light}
 :root{
   --bg:#FBF8F4; --card:#fff; --ink:#2B2D42; --gray:#6E6A7C; --muted:#A6A1B3; --line:#ECE7DF; --light:#F6F3EE;
   --acc:#6C63B5; --accbg:#EFECFB; --acc2:#C9C2F0;
