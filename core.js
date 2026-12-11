@@ -423,19 +423,31 @@
   /** Arma el documento y abre «Imprimir / Guardar como PDF». opts.sinCabecera: el html trae su propio encabezado. */
   App.imprimir = function (titulo, sub, html, opts) {
     opts = opts || {};
+    if (App._finImpresion) App._finImpresion();
     var viejo = document.getElementById('print'); if (viejo) viejo.remove();
     var d = document.createElement('div'); d.id = 'print';
     var sec = SEC_PR[document.body.dataset.sec] || '';
-    d.innerHTML = (opts.sinCabecera ? '' : '<div class="pr-head"><div><div class="pr-brand"><i>U</i>UNITUR' + (sec ? ' · ' + esc(sec) : '') + '</div><h1>' + esc(titulo) + '</h1>' + (sub ? '<div class="pr-sub">' + esc(sub) + '</div>' : '') + '</div>' +
+    if (opts.doc) {
+      // documento HTML completo (informes con su propio estilo): va en un shadow root para que su CSS no toque la app
+      var css = (opts.doc.match(/<style[^>]*>[\s\S]*?<\/style>/gi) || []).join('').replace(/(^|[\s,{}])(html|body)(?=[\s,{.:#\[])/g, '$1:host');
+      var cuerpo = (opts.doc.match(/<body[^>]*>([\s\S]*)<\/body>/i) || [0, opts.doc])[1].replace(/<script[\s\S]*?<\/script>/gi, '');
+      var sr = d.attachShadow({ mode: 'open' }); sr.innerHTML = css + '<div class="doc-raiz">' + cuerpo + '</div>';
+    } else d.innerHTML = (opts.sinCabecera ? '' : '<div class="pr-head"><div><div class="pr-brand"><i>U</i>UNITUR' + (sec ? ' · ' + esc(sec) : '') + '</div><h1>' + esc(titulo) + '</h1>' + (sub ? '<div class="pr-sub">' + esc(sub) + '</div>' : '') + '</div>' +
       '<div class="pr-date"><b>Fecha de corte: ' + App.fecha(App.hoyISO()) + '</b>Emitido ' + new Date().toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' }) + (App.user ? '<br>por ' + esc(App.user.nombre) : '') + '</div></div>') + html +
       (opts.pie ? '<div class="pr-note">' + opts.pie + '</div>' : '');
     document.body.appendChild(d);
     document.body.classList.add('imprimiendo');
+    // En el celular (app y navegador) la impresión arranca después de que window.print() vuelve, así que el documento
+    // se deja armado (en pantalla no se ve) hasta que se cambia de pantalla o se imprime otra cosa.
+    var t0 = App._tituloApp || document.title; App._tituloApp = t0;
     var listo = false;
-    var fin = function () { if (listo) return; listo = true; document.body.classList.remove('imprimiendo'); d.remove(); };
-    window.addEventListener('afterprint', fin, { once: true });
-    var t0 = document.title; document.title = App.nombreArchivo(titulo + (sub ? ' - ' + sub : ''));
-    setTimeout(function () { window.print(); document.title = t0; setTimeout(function () { if (!matchMedia('print').matches) fin(); }, 1500); }, 60);
+    var fin = function () { if (listo) return; listo = true; document.body.classList.remove('imprimiendo'); d.remove(); document.title = t0; App._finImpresion = null; window.removeEventListener('hashchange', fin); };
+    App._finImpresion = fin;
+    var celular = matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad|; wv\)/i.test(navigator.userAgent);
+    if (!celular) window.addEventListener('afterprint', function () { setTimeout(fin, 300); }, { once: true });
+    window.addEventListener('hashchange', fin);
+    document.title = App.nombreArchivo(titulo + (sub ? ' - ' + sub : ''));
+    setTimeout(function () { window.print(); }, 80);
   };
   /** Tarjetas de totales para documentos: [[etiqueta, valor, clase(g|w|d)]] */
   App.prKpis = function (l) { return '<div class="pr-kpis">' + l.map(function (k) { return '<div class="' + (k[2] || '') + '"><span>' + esc(k[0]) + '</span><b>' + k[1] + '</b></div>'; }).join('') + '</div>'; };
@@ -448,7 +460,7 @@
   };
 
   /* ---------- arranque ---------- */
-  App.VERSION = '1.9.0';
+  App.VERSION = '1.9.1';
   App.iniciar = function () {
     window.addEventListener('hashchange', function () { App.ir(); });
     window.addEventListener('online', function () { var o = $('#offline'); if (o) o.hidden = true; });

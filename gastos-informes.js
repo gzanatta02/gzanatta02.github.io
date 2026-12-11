@@ -318,6 +318,8 @@ td{padding:7px 8px;border-bottom:1px solid #eef4ee;vertical-align:top}.r{text-al
 
   /** Imprime el informe HTML tal cual (Imprimir → Guardar como PDF). */
   function imprimirDoc(html, nombre) {
+    // En el celular (app o navegador) imprimir un iframe imprime la pantalla de atrás: se imprime desde la página misma.
+    if (matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad|; wv\)/i.test(navigator.userAgent)) return App.imprimir(nombre, '', '', { doc: html });
     var f = document.createElement('iframe');
     f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
     document.body.appendChild(f);
