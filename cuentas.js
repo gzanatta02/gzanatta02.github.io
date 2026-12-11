@@ -3,7 +3,7 @@
 (function () {
   'use strict';
   var esc = App.esc, $ = App.$, $$ = App.$$;
-  var st = { tab: 'clientes', q: '', vend: '', soloSaldo: true, sub: 'mes', recEst: '', recPer: 'mes' };
+  var st = { tab: 'clientes', q: '', vend: '', soloSaldo: true, sub: 'no', cli: '', recEst: '', recPer: 'mes' };
   var FORMAS = { efectivo: 'Efectivo', transferencia: 'Transferencia', cheque: 'Cheque', echeq: 'eCheq', retencion: 'Retención', comision: 'A cuenta de comisiones', bonificacion: 'Bonificación especial', descuento: 'Descuento' };
   var GRUPO = { efectivo: 'ingreso', transferencia: 'ingreso', cheque: 'ingreso', echeq: 'ingreso', retencion: 'retencion', comision: 'sin', bonificacion: 'sin', descuento: 'sin' };
   var CUENTAS = ['BBVA', 'Mercado Pago', 'Otra'];
@@ -44,7 +44,7 @@
 
   App.ruta('cuentas', function (main, p, forzar) {
     var que = p[0];
-    if (que === 'c') return cargar(main, forzar, function (d) { pintarCuenta(main, d, String(p[1] || '').toUpperCase()); });
+    if (que === 'c') { var cod = String(p[1] || '').toUpperCase(); st.cli = cod; st.sub = 'no'; return cargar(main, forzar, function (d) { pintarCuenta(main, d, cod); }); }
     if (que === 'r') return cargar(main, forzar, function (d) { pintarRecibo(main, d, p[1]); });
     if (que === 'nuevo' || que === 'editar' || que === 'rehacer') return cargar(main, forzar, function (d, deCache) { if (!main.querySelector('#rform') || !deCache) formRecibo(main, d, que, p[1]); });
     cargar(main, forzar, function (d) { pintarLista(main, d); });
@@ -131,7 +131,7 @@
     $$('[data-p]', el).forEach(function (b) { b.onclick = function () { st.recPer = b.dataset.p; listaRecibos(el, d); }; });
     $$('[data-e]', el).forEach(function (b) { b.onclick = function () { st.recEst = b.dataset.e; listaRecibos(el, d); }; });
     $('#ipdf', el).onclick = function () { informePdf(d, l, pf, P[st.recPer][1]); };
-    $('#ixls', el).onclick = function () { informeExcel(l, P[st.recPer][1]); };
+    $('#ixls', el).onclick = function (ev) { informeExcel(l, P[st.recPer][1], pf, ev.currentTarget); };
   }
   function resumen(r) { var o = []; r.formas.forEach(function (f) { var n = f.tipo === 'descuento' ? (f.concepto || 'Descuento') : FORMAS[f.tipo]; if (o.indexOf(n) < 0) o.push(n); }); return o.join(' + '); }
 
@@ -141,12 +141,6 @@
       App.prSec('Por forma de cobro') + App.tablaPrint([{ t: 'Forma' }, { t: 'Cant.', r: 1 }, { t: 'Importe', r: 1 }], pf.lista.map(function (x) { return [esc(x.n), x.c, plata(x.t)]; }).concat([['<b>Total</b>', '', '<b>' + plata(pf.g.ingreso + pf.g.retencion + pf.g.sin) + '</b>']]), pf.lista.map(function () { return ''; }).concat(['tot'])) +
       App.prSec('Recibos', per) + App.tablaPrint([{ t: 'Fecha' }, { t: 'Recibo' }, { t: 'Cliente' }, { t: 'Formas' }, { t: 'Estado' }, { t: 'Total', r: 1 }], l.map(function (r) { return [fecha(r.fecha), esc(r.numero), esc(r.razon), esc(resumen(r)), esc(r.estado), plata(r.total)]; }), l.map(function (r) { return r.estado === 'Aprobado' ? '' : 'old'; }));
     App.imprimir('Informe de cobranzas', per, h, { pie: 'Solo suman los recibos aprobados. «Sin ingreso» = a cuenta de comisiones, bonificaciones y descuentos.' });
-  }
-  function informeExcel(l, per) {
-    var f = [['Fecha', 'Recibo', 'Estado', 'Cliente', 'Código', 'Vendedor', 'Forma', 'Detalle', 'Importe', 'Grupo']];
-    l.forEach(function (r) { r.formas.forEach(function (x) { f.push([fecha(r.fecha), r.numero, r.estado, r.razon, r.cli, r.vend, FORMAS[x.tipo], detalleForma(x), x.importe, { ingreso: 'Ingresó plata', retencion: 'Retención', sin: 'Sin ingreso' }[GRUPO[x.tipo]]]); }); });
-    var g = [['Fecha', 'Recibo', 'Estado', 'Cliente', 'Total', 'Imputado', 'A cuenta', 'Cargó', 'Revisó', 'Motivo']].concat(l.map(function (r) { return [fecha(r.fecha), r.numero, r.estado, r.razon, r.total, r2(r.total - r.aCuenta), r.aCuenta, r.cargo, r.reviso, r.motivo]; }));
-    App.excel('Recibos ' + per, [{ nombre: 'Formas de cobro', filas: f }, { nombre: 'Recibos', filas: g }]);
   }
 
   function listaComisiones(el, d) {
@@ -175,7 +169,7 @@
       (d.puede.admin ? '<button class="btn sec sm" id="cajuste">Ajuste</button>' + (c.favor > 0.004 && pen.length ? '<button class="btn sec sm" id="caplic">Aplicar saldo a favor</button>' : '') : '') +
       '<button class="btn sec sm" id="cpdf">' + App.icono('imprimir') + 'Estado de cuenta</button><button class="btn sec sm" id="cxls">Excel</button></div></div>';
     html += '<div class="kpis"><div class="kpi"><div class="l">Saldo</div><div class="v">' + plata(c.saldo) + '</div></div><div class="kpi w"><div class="l">Pendiente +30 días</div><div class="v">' + plata(ven) + '</div></div><div class="kpi g"><div class="l">A favor</div><div class="v">' + plata(c.favor) + '</div></div><div class="kpi"><div class="l">Facturas pendientes</div><div class="v">' + pen.length + '</div></div></div>';
-    html += '<div class="chips" id="csub">' + [['mes', 'Subtotales por mes'], ['factura', 'Por factura'], ['no', 'Sin subtotales']].map(function (x) { return '<button class="chip' + (st.sub === x[0] ? ' on' : '') + '" data-s="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>';
+    html += '<div class="chips" id="csub">' + [['no', 'Sin subtotales'], ['mes', 'Subtotales por mes'], ['factura', 'Por factura']].map(function (x) { return '<button class="chip' + (st.sub === x[0] ? ' on' : '') + '" data-s="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>';
     html += '<div id="ctab"></div>';
     if (pen.length) html += '<h2 class="kb-h">Facturas pendientes</h2><div class="card cc-pen"><div class="cc-ph"><span>Emisión</span><span>Comprobante</span><span class="n">Días</span><span class="n hide-s">Importe</span><span class="n">Pendiente</span></div>' +
       pen.map(function (x) { var dd = App.dias(x.fecha), o = dd > 30; return '<div class="cc-pr' + (o ? ' old' : '') + '" data-k="' + esc(x.key) + '"><span>' + fecha(x.fecha) + '</span><span class="cp">' + esc(nro(x.nro)) + '</span><span class="n"><i class="pill' + (o ? ' w' : '') + '">' + dd + ' d</i></span><span class="n hide-s">' + plata(x.imp) + '</span><span class="n strong">' + plata(x.pend) + '</span></div>'; }).join('') +
@@ -186,8 +180,8 @@
     pintarTabla();
     $$('#csub .chip', main).forEach(function (b) { b.onclick = function () { st.sub = b.dataset.s; $$('#csub .chip', main).forEach(function (x) { x.classList.toggle('on', x === b); }); pintarTabla(); }; });
     $$('.cc-pr[data-k]', main).forEach(function (el) { el.onclick = function () { verDebito(d, d.deb[el.dataset.k]); }; });
-    $('#cpdf', main).onclick = function () { estadoPdf(d, c, fs, pen); };
-    $('#cxls', main).onclick = function () { estadoExcel(d, c, fs, pen); };
+    $('#cpdf', main).onclick = function () { estadoPdf(d, c, fs, pen, st.sub); };
+    $('#cxls', main).onclick = function (ev) { estadoExcel(d, c, fs, pen, st.sub, ev.currentTarget); };
     var b;
     if ((b = $('#cajuste', main))) b.onclick = function () { ajuste(d, c); };
     if ((b = $('#caplic', main))) b.onclick = function () { aplicar(d, c, pen); };
@@ -249,25 +243,200 @@
       botones: (m.origen === 'App' && d.puede.admin ? [{ texto: 'Anular ajuste', clase: 'danger', accion: function (cerrar) { cerrar(); anularAjuste(m); } }] : []).concat([{ texto: 'Cerrar', clase: 'ghost' }]) });
   }
 
-  function estadoPdf(d, c, fs, pen) {
-    var vis = fs.filter(function (f) { return f.cuenta; });
-    var cur = null, filas = [], cls = [], sd = 0, sh = 0, last = 0;
-    var cerrar = function () { if (cur) { filas.push(['', '<b>Subtotal ' + App.titulo(mesTxt(cur)) + '</b>', '<b>' + plata(sd) + '</b>', '<b>' + plata(sh) + '</b>', '<b>' + plata(last) + '</b>']); cls.push('sub'); } };
-    vis.forEach(function (f) { var m = f.m.fecha.slice(0, 7); if (m !== cur) { cerrar(); cur = m; sd = 0; sh = 0; } sd += f.m.debe; sh += f.m.haber; last = f.saldo; filas.push([fecha(f.m.fecha), esc(f.m.tipo + ' ' + nro(f.m.nro)) + (f.m.ley ? ' <small>' + esc(f.m.ley) + '</small>' : ''), f.m.debe ? plata(f.m.debe) : '', f.m.haber ? plata(f.m.haber) : '', plata(f.saldo)]); cls.push(''); });
-    cerrar();
-    var tD = vis.reduce(function (a, f) { return a + f.m.debe; }, 0), tH = vis.reduce(function (a, f) { return a + f.m.haber; }, 0);
-    filas.push(['', '<b>Total de la cuenta</b>', '<b>' + plata(tD) + '</b>', '<b>' + plata(tH) + '</b>', '<b>' + plata(tD - tH) + '</b>']); cls.push('grand');
+  /* ---------- exportar la cuenta (PDF y Excel con la vista elegida) ---------- */
+  var MODOS = { mes: 'Subtotales por mes', factura: 'Por factura', no: 'Sin subtotales' };
+  /** Filas de la cuenta según la vista: {k:'mov'|'sub'|'tot'|'nota', fecha, comp, ley, debe, haber, saldo, gris, est} */
+  function modeloCuenta(d, cod, fs, modo) {
+    var out = [], vis = fs.filter(function (f) { return f.m.estado !== 'Rechazado'; });
+    var mov = function (f) { var m = f.m; return { k: 'mov', fecha: m.fecha, comp: m.tipo + ' ' + nro(m.nro), ley: m.ley || '', debe: m.debe || null, haber: m.haber || (m.recibo && !f.cuenta ? m.monto : null), saldo: f.saldo, gris: !f.cuenta, est: f.cuenta ? '' : (m.estado === 'En revisión' ? 'en revisión, no suma' : m.estado.toLowerCase()) }; };
+    var tD = 0, tH = 0; fs.forEach(function (f) { if (f.cuenta) { tD += f.m.debe; tH += f.m.haber; } });
+    if (modo === 'factura') {
+      var imp = {};
+      d.recibos.forEach(function (r) { if (r.cli !== cod || r.estado !== 'Aprobado') return; r.imput.forEach(function (x) { (imp[x.key] = imp[x.key] || []).push({ fecha: r.fecha, comp: 'REC ' + r.numero, imp: x.importe }); }); });
+      d.aplic.forEach(function (a) { if (a.cli === cod && a.estado === 'OK') (imp[a.factura] = imp[a.factura] || []).push({ fecha: a.fecha, comp: 'Saldo a favor aplicado', imp: a.importe }); });
+      d.movs.forEach(function (m) { if (m.cli === cod && m.aplica && m.haber && m.estado !== 'Anulado') (imp[m.aplica] = imp[m.aplica] || []).push({ fecha: m.fecha, comp: m.tipo + ' ' + m.nro, imp: m.haber }); });
+      Object.keys(d.deb).map(function (k) { return d.deb[k]; }).filter(function (x) { return x.cli === cod; }).sort(function (a, b) { return a.fecha.localeCompare(b.fecha); }).forEach(function (x) {
+        out.push({ k: 'mov', fecha: x.fecha, comp: x.tipo + ' ' + nro(x.nro), ley: '', debe: x.imp, haber: null, saldo: null });
+        (imp[x.key] || []).forEach(function (y) { out.push({ k: 'mov', fecha: y.fecha, comp: '   ' + y.comp, ley: '', debe: null, haber: y.imp, saldo: null, ind: true }); });
+        out.push({ k: 'sub', comp: 'Saldo de ' + nro(x.nro) + (x.pend > 0.004 ? '' : ' · cancelada'), debe: x.imp, haber: r2(x.imp - x.pend), saldo: x.pend });
+      });
+      var c = d.clientes[cod];
+      if (c.favor > 0.004) out.push({ k: 'sub', comp: 'Saldo a favor del cliente (cobros a cuenta)', debe: null, haber: c.favor, saldo: null });
+      out.push({ k: 'nota', comp: 'Los cobros de Tango' + (d.corte ? ' anteriores al ' + fecha(d.corte) : '') + ' no traen a qué factura se imputaron: se ven en la vista por mes.' });
+    } else if (modo === 'mes') {
+      var cur = null, sd = 0, sh = 0, last = 0;
+      var cerrar = function () { if (cur) out.push({ k: 'sub', comp: 'Subtotal ' + App.titulo(mesTxt(cur)), debe: sd, haber: sh, saldo: last }); };
+      vis.forEach(function (f) { var m = f.m.fecha.slice(0, 7); if (m !== cur) { cerrar(); cur = m; sd = 0; sh = 0; } if (f.cuenta) { sd += f.m.debe; sh += f.m.haber; } last = f.saldo; out.push(mov(f)); });
+      cerrar();
+    } else vis.forEach(function (f) { out.push(mov(f)); });
+    out.push({ k: 'tot', comp: 'Total de la cuenta', debe: tD, haber: tH, saldo: r2(tD - tH) });
+    return out;
+  }
+
+  function estadoPdf(d, c, fs, pen, modo) {
+    var rows = modeloCuenta(d, c.cod, fs, modo), p = function (v) { return v == null ? '' : plata(v); };
+    var filas = [], cls = [];
+    rows.forEach(function (r) {
+      if (r.k === 'nota') { filas.push(['', '<small>' + esc(r.comp) + '</small>', '', '', '']); cls.push(''); return; }
+      var b = r.k === 'mov' ? function (x) { return x; } : function (x) { return '<b>' + x + '</b>'; };
+      filas.push([r.k === 'mov' ? fecha(r.fecha) : '', b(esc(r.comp)) + (r.ley ? ' <small>' + esc(r.ley) + '</small>' : '') + (r.est ? ' <small>(' + esc(r.est) + ')</small>' : ''), b(p(r.debe)), b(r.gris && r.haber ? '(' + plata(r.haber) + ')' : p(r.haber)), b(p(r.saldo))]);
+      cls.push(r.k === 'sub' ? 'sub' : r.k === 'tot' ? 'grand' : r.gris ? 'old' : '');
+    });
     var h = App.prKpis([['Saldo', plata(c.saldo)], ['Pendiente +30 días', plata(vencido(d, c.cod)), 'w'], ['A favor', plata(c.favor), 'g'], ['Facturas pendientes', String(pen.length)]]);
     if (pen.length) h += App.prSec('Facturas pendientes') + App.tablaPrint([{ t: 'Emisión' }, { t: 'Comprobante' }, { t: 'Vence' }, { t: 'Días', r: 1 }, { t: 'Importe', r: 1 }, { t: 'Pendiente', r: 1 }],
       pen.map(function (x) { return [fecha(x.fecha), esc(nro(x.nro)), fecha(venc(x.fecha)), App.dias(x.fecha), plata(x.imp), plata(x.pend)]; }).concat([['', '<b>Total</b>', '', '', '', '<b>' + plata(pen.reduce(function (a, x) { return a + x.pend; }, 0)) + '</b>']]),
       pen.map(function (x) { return App.dias(x.fecha) > 30 ? 'old' : ''; }).concat(['tot']));
-    h += App.prSec('Movimientos de la cuenta', 'Debe, haber y saldo acumulado', pen.length > 8) + App.tablaPrint([{ t: 'Fecha' }, { t: 'Comprobante' }, { t: 'Debe', r: 1 }, { t: 'Haber', r: 1 }, { t: 'Saldo', r: 1 }], filas, cls);
-    App.imprimir('Estado de cuenta', c.razon + ' · ' + c.cod, h, { pie: 'Vencimiento = emisión + 30 días. No incluye recibos en revisión.' });
+    h += App.prSec('Movimientos de la cuenta', MODOS[modo], pen.length > 8) + App.tablaPrint([{ t: 'Fecha' }, { t: 'Comprobante' }, { t: 'Debe', r: 1 }, { t: 'Haber', r: 1 }, { t: modo === 'factura' ? 'Pendiente' : 'Saldo', r: 1 }], filas, cls);
+    App.imprimir('Estado de cuenta', c.razon + ' · ' + c.cod, h, { pie: 'Vencimiento = emisión + 30 días. Los recibos en revisión van entre paréntesis y no suman.' });
   }
-  function estadoExcel(d, c, fs, pen) {
-    var f = [['Fecha', 'Tipo', 'Comprobante', 'Leyenda', 'Debe', 'Haber', 'Saldo', 'Estado']].concat(fs.filter(function (x) { return x.m.estado !== 'Rechazado'; }).map(function (x) { return [fecha(x.m.fecha), x.m.tipo, nro(x.m.nro), x.m.ley || '', x.m.debe, x.m.haber || (x.m.recibo && !x.cuenta ? 0 : 0), x.saldo, x.cuenta ? '' : x.m.estado]; }));
-    var p = [['Emisión', 'Comprobante', 'Vence', 'Días', 'Importe', 'Pendiente']].concat(pen.map(function (x) { return [fecha(x.fecha), nro(x.nro), fecha(venc(x.fecha)), App.dias(x.fecha), x.imp, x.pend]; }));
-    App.excel('Cuenta corriente ' + c.razon, [{ nombre: 'Movimientos', filas: f }, { nombre: 'Pendientes', filas: p }]);
+
+  /* ---------- Excel con formato (ExcelJS) ---------- */
+  function cargarExcelJS() {
+    if (window.ExcelJS) return Promise.resolve(window.ExcelJS);
+    return new Promise(function (ok, mal) { var s = document.createElement('script'); s.src = 'vendor/exceljs.min.js'; s.onload = function () { ok(window.ExcelJS); }; s.onerror = function () { mal(new Error('No se pudo cargar el generador de Excel.')); }; document.head.appendChild(s); });
+  }
+  var XC = { acc: '2E7D8C', accd: '1F5A66', clara: 'E1F2F4', sub: 'EEF6F7', tot: 'D6ECEF', zebra: 'F8FBFB', warn: 'FDEBDD', warnt: 'B4541A', gris: '8A949A', ok: '2E8B57', linea: 'D9E2E5' };
+  var MON = '"$ "#,##0.00;[Red]-"$ "#,##0.00;"–"';
+  var fill = function (c) { return { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF' + c } }; };
+  var fechaX = function (iso) { if (!iso) return null; var p = iso.split('-'); return new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])); };
+  /** Encabezado de hoja: banda de color con título, subtítulo y tarjetas de totales. Devuelve la fila siguiente libre. */
+  function encabezadoX(ws, ncol, titulo, sub, kpis) {
+    ws.mergeCells(1, 1, 1, ncol);
+    var t = ws.getCell(1, 1); t.value = titulo; t.font = { bold: true, size: 16, color: { argb: 'FFFFFFFF' } }; t.fill = fill(XC.acc); t.alignment = { vertical: 'middle', indent: 1 };
+    ws.getRow(1).height = 30;
+    ws.mergeCells(2, 1, 2, ncol);
+    var s = ws.getCell(2, 1); s.value = sub; s.font = { italic: true, size: 10, color: { argb: 'FF' + XC.accd } }; s.fill = fill(XC.clara); s.alignment = { indent: 1 };
+    var f = 4;
+    if (kpis && kpis.length) {
+      var por = Math.max(1, Math.min(kpis.length, Math.floor(ncol / 2))), span = Math.floor(ncol / por);
+      kpis.forEach(function (k, i) {
+        var fr = f + Math.floor(i / por) * 3, col = (i % por) * span + 1, c2 = (i % por === por - 1) ? ncol : col + span - 1;
+        if (c2 > col) { ws.mergeCells(fr, col, fr, c2); ws.mergeCells(fr + 1, col, fr + 1, c2); }
+        var l = ws.getCell(fr, col), v = ws.getCell(fr + 1, col);
+        l.value = k[0]; l.font = { size: 9, color: { argb: 'FF' + XC.gris } }; l.fill = fill(k[2] || 'F4F7F8'); l.alignment = { indent: 1 };
+        v.value = k[1]; v.font = { bold: true, size: 13, color: { argb: 'FF' + (k[3] || '2B2D42') } }; v.fill = fill(k[2] || 'F4F7F8'); v.alignment = { indent: 1, horizontal: 'left' };
+        ws.getRow(fr + 1).height = 22;
+        if (typeof k[1] === 'number' && !k[4]) v.numFmt = MON;
+      });
+      f += Math.ceil(kpis.length / por) * 3;
+    }
+    return f;
+  }
+  function cabeceraX(ws, fila, cols) {
+    var r = ws.getRow(fila);
+    cols.forEach(function (c, i) { var x = r.getCell(i + 1); x.value = c.t; x.font = { bold: true, size: 10, color: { argb: 'FFFFFFFF' } }; x.fill = fill(XC.accd); x.alignment = { horizontal: c.n ? 'right' : 'left', vertical: 'middle', indent: c.n ? 0 : 1 }; });
+    r.height = 22;
+    cols.forEach(function (c, i) { ws.getColumn(i + 1).width = c.w; });
+  }
+  function bajarX(wb, nombre) {
+    return wb.xlsx.writeBuffer().then(function (buf) {
+      var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+      a.download = App.nombreArchivo(nombre) + '.xlsx'; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+      App.toast('Excel descargado.');
+    });
+  }
+  function filaX(ws, n, vals, estilo) {
+    var r = ws.getRow(n);
+    vals.forEach(function (v, i) { var c = r.getCell(i + 1); c.value = v; });
+    r.eachCell({ includeEmpty: true }, function (c) { c.border = { bottom: { style: 'thin', color: { argb: 'FF' + XC.linea } } }; c.alignment = Object.assign({ vertical: 'middle' }, c.alignment || {}); });
+    if (estilo) estilo(r);
+    return r;
+  }
+
+  function estadoExcel(d, c, fs, pen, modo, btn) {
+    var old = btn && btn.innerHTML; if (btn) { btn.disabled = true; btn.textContent = 'Generando…'; }
+    cargarExcelJS().then(function (X) {
+      var wb = new X.Workbook(); wb.creator = 'UNITUR'; wb.created = new Date();
+      var ws = wb.addWorksheet('Cuenta corriente', { views: [{ showGridLines: false }], pageSetup: { paperSize: 9, orientation: 'portrait', fitToPage: true, fitToWidth: 1, fitToHeight: 0, margins: { left: .4, right: .4, top: .5, bottom: .5, header: .2, footer: .2 } } });
+      var cols = [{ t: 'Fecha', w: 12 }, { t: 'Comprobante', w: 26 }, { t: 'Detalle', w: 30 }, { t: 'Debe', w: 17, n: 1 }, { t: 'Haber', w: 17, n: 1 }, { t: modo === 'factura' ? 'Pendiente' : 'Saldo', w: 18, n: 1 }];
+      var f = encabezadoX(ws, 6, 'Estado de cuenta · ' + c.razon, c.cod + (c.vend ? ' · ' + App.titulo(c.vend) : '') + ' · ' + MODOS[modo] + ' · emitido ' + new Date().toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' }),
+        [['Saldo', c.saldo, XC.clara, XC.accd], ['Pendiente +30 días', vencido(d, c.cod), XC.warn, XC.warnt], ['A favor', c.favor, 'E6F4EC', XC.ok], ['Facturas pendientes', pen.length, 'F4F7F8', '2B2D42', 1]]);
+      cabeceraX(ws, f, cols); var h0 = f; f++;
+      var z = 0;
+      modeloCuenta(d, c.cod, fs, modo).forEach(function (r) {
+        if (r.k === 'nota') { ws.mergeCells(f, 1, f, 6); var nc = ws.getCell(f, 1); nc.value = r.comp; nc.font = { italic: true, size: 9, color: { argb: 'FF' + XC.gris } }; f++; return; }
+        var vals = [r.k === 'mov' ? fechaX(r.fecha) : null, r.comp, (r.ley || '') + (r.est ? (r.ley ? ' · ' : '') + r.est : ''), r.debe, r.haber, r.saldo];
+        filaX(ws, f, vals, function (row) {
+          row.getCell(1).numFmt = 'dd/mm/yyyy'; [4, 5, 6].forEach(function (i) { row.getCell(i).numFmt = MON; });
+          row.getCell(2).alignment = { indent: r.ind ? 2 : 1, vertical: 'middle' };
+          row.getCell(3).font = { size: 9, color: { argb: 'FF' + XC.gris } };
+          if (r.k === 'mov') { if (z++ % 2) row.eachCell({ includeEmpty: true }, function (cc) { cc.fill = fill(XC.zebra); }); row.getCell(6).font = { bold: true }; if (r.ind) row.getCell(2).font = { color: { argb: 'FF' + XC.gris } }; }
+          if (r.gris) row.eachCell({ includeEmpty: true }, function (cc) { cc.font = { italic: true, color: { argb: 'FF' + XC.gris } }; });
+          if (r.k === 'sub') { z = 0; row.eachCell({ includeEmpty: true }, function (cc) { cc.fill = fill(XC.sub); cc.font = { bold: true, color: { argb: 'FF' + XC.accd } }; }); }
+          if (r.k === 'tot') { row.height = 22; row.eachCell({ includeEmpty: true }, function (cc) { cc.fill = fill(XC.tot); cc.font = { bold: true, size: 11, color: { argb: 'FF163E47' } }; cc.border = { top: { style: 'medium', color: { argb: 'FF' + XC.acc } } }; }); }
+        });
+        f++;
+      });
+      ws.views = [{ state: 'frozen', ySplit: h0, showGridLines: false }];
+      if (modo === 'no') ws.autoFilter = { from: { row: h0, column: 1 }, to: { row: f - 2, column: 6 } };
+      // facturas pendientes
+      var wp = wb.addWorksheet('Facturas pendientes', { views: [{ showGridLines: false }], pageSetup: { paperSize: 9, fitToPage: true, fitToWidth: 1, fitToHeight: 0 } });
+      var g = encabezadoX(wp, 6, 'Facturas pendientes · ' + c.razon, c.cod + ' · vencimiento = emisión + 30 días · en naranja, más de 30 días', []);
+      cabeceraX(wp, g, [{ t: 'Emisión', w: 12 }, { t: 'Comprobante', w: 24 }, { t: 'Vence', w: 12 }, { t: 'Días', w: 8, n: 1 }, { t: 'Importe', w: 18, n: 1 }, { t: 'Pendiente', w: 18, n: 1 }]);
+      var g0 = g; g++;
+      pen.forEach(function (x) {
+        var dd = App.dias(x.fecha);
+        filaX(wp, g++, [fechaX(x.fecha), nro(x.nro), fechaX(venc(x.fecha)), dd, x.imp, x.pend], function (row) {
+          row.getCell(1).numFmt = row.getCell(3).numFmt = 'dd/mm/yyyy'; row.getCell(5).numFmt = row.getCell(6).numFmt = MON; row.getCell(6).font = { bold: true }; row.getCell(2).alignment = { indent: 1 };
+          if (dd > 30) { row.eachCell({ includeEmpty: true }, function (cc) { cc.fill = fill(XC.warn); }); row.getCell(4).font = { bold: true, color: { argb: 'FF' + XC.warnt } }; }
+        });
+      });
+      filaX(wp, g, [null, 'Total', null, null, pen.length ? { formula: 'SUM(E' + (g0 + 1) + ':E' + (g - 1) + ')' } : 0, pen.length ? { formula: 'SUM(F' + (g0 + 1) + ':F' + (g - 1) + ')' } : 0], function (row) {
+        row.height = 22; row.eachCell({ includeEmpty: true }, function (cc) { cc.fill = fill(XC.tot); cc.font = { bold: true }; cc.border = { top: { style: 'medium', color: { argb: 'FF' + XC.acc } } }; });
+        row.getCell(5).numFmt = row.getCell(6).numFmt = MON; row.getCell(2).alignment = { indent: 1 };
+      });
+      wp.views = [{ state: 'frozen', ySplit: g0, showGridLines: false }];
+      return bajarX(wb, 'Cuenta corriente ' + c.razon);
+    }).catch(function (e) { App.toast(e.message, true); }).then(function () { if (btn) { btn.disabled = false; btn.innerHTML = old; } });
+  }
+
+  function informeExcel(l, per, pf, btn) {
+    var old = btn && btn.innerHTML; if (btn) { btn.disabled = true; btn.textContent = 'Generando…'; }
+    cargarExcelJS().then(function (X) {
+      var wb = new X.Workbook(); wb.creator = 'UNITUR';
+      var ap = l.filter(function (r) { return r.estado === 'Aprobado'; });
+      // Resumen
+      var ws = wb.addWorksheet('Resumen', { views: [{ showGridLines: false }] });
+      var f = encabezadoX(ws, 4, 'Informe de cobranzas · ' + per, ap.length + ' recibos aprobados · emitido ' + new Date().toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' }),
+        [['Ingresó plata', pf.g.ingreso, 'E6F4EC', XC.ok], ['Retenciones', pf.g.retencion, XC.clara, XC.accd], ['Sin ingreso', pf.g.sin, XC.warn, XC.warnt], ['Recibos', ap.length, 'F4F7F8', '2B2D42', 1]]);
+      cabeceraX(ws, f, [{ t: 'Forma de cobro', w: 34 }, { t: 'Grupo', w: 18 }, { t: 'Cant.', w: 10, n: 1 }, { t: 'Importe', w: 20, n: 1 }]);
+      var f0 = f; f++;
+      var GN = { ingreso: 'Ingresó plata', retencion: 'Retención', sin: 'Sin ingreso' };
+      pf.lista.forEach(function (x) {
+        filaX(ws, f++, [x.n, GN[x.g], x.c, x.t], function (row) { row.getCell(4).numFmt = MON; row.getCell(1).alignment = { indent: 1 }; row.getCell(4).font = { bold: true }; if (x.g === 'sin') row.eachCell({ includeEmpty: true }, function (cc) { cc.fill = fill('FFF8EC'); }); });
+      });
+      filaX(ws, f, ['Total', null, pf.lista.length ? { formula: 'SUM(C' + (f0 + 1) + ':C' + (f - 1) + ')' } : 0, pf.lista.length ? { formula: 'SUM(D' + (f0 + 1) + ':D' + (f - 1) + ')' } : 0], function (row) {
+        row.height = 22; row.eachCell({ includeEmpty: true }, function (cc) { cc.fill = fill(XC.tot); cc.font = { bold: true }; cc.border = { top: { style: 'medium', color: { argb: 'FF' + XC.acc } } }; }); row.getCell(4).numFmt = MON; row.getCell(1).alignment = { indent: 1 };
+      });
+      // Recibos
+      var wr = wb.addWorksheet('Recibos', { views: [{ showGridLines: false }] });
+      var g = encabezadoX(wr, 9, 'Recibos · ' + per, 'Todos los estados; solo suman los aprobados', []);
+      cabeceraX(wr, g, [{ t: 'Fecha', w: 12 }, { t: 'Recibo', w: 11 }, { t: 'Estado', w: 13 }, { t: 'Cliente', w: 34 }, { t: 'Formas', w: 30 }, { t: 'Total', w: 17, n: 1 }, { t: 'Imputado', w: 17, n: 1 }, { t: 'A cuenta', w: 15, n: 1 }, { t: 'Cargó / revisó', w: 20 }]);
+      var g0 = g; g++;
+      l.forEach(function (r, i) {
+        filaX(wr, g++, [fechaX(r.fecha), r.numero, r.estado, r.razon, resumen(r), r.total, r2(r.total - r.aCuenta), r.aCuenta, r.cargo + (r.reviso ? ' / ' + r.reviso : '')], function (row) {
+          row.getCell(1).numFmt = 'dd/mm/yyyy'; [6, 7, 8].forEach(function (k) { row.getCell(k).numFmt = MON; }); row.getCell(6).font = { bold: true };
+          var col = { 'Aprobado': XC.ok, 'En revisión': XC.acc, 'Rechazado': 'C0392B', 'Anulado': 'C0392B' }[r.estado];
+          row.getCell(3).font = { bold: true, color: { argb: 'FF' + col } };
+          if (r.estado !== 'Aprobado') row.eachCell({ includeEmpty: true }, function (cc) { if (cc.col !== 3) cc.font = { italic: true, color: { argb: 'FF' + XC.gris } }; });
+          else if (i % 2) row.eachCell({ includeEmpty: true }, function (cc) { cc.fill = fill(XC.zebra); });
+        });
+      });
+      wr.views = [{ state: 'frozen', ySplit: g0, showGridLines: false }]; if (l.length) wr.autoFilter = { from: { row: g0, column: 1 }, to: { row: g - 1, column: 9 } };
+      // Formas de cobro (detalle)
+      var wf = wb.addWorksheet('Formas de cobro', { views: [{ showGridLines: false }] });
+      var h = encabezadoX(wf, 7, 'Formas de cobro · ' + per, 'Una fila por cada forma de cobro de cada recibo', []);
+      cabeceraX(wf, h, [{ t: 'Fecha', w: 12 }, { t: 'Recibo', w: 11 }, { t: 'Estado', w: 13 }, { t: 'Cliente', w: 30 }, { t: 'Forma', w: 22 }, { t: 'Detalle', w: 60 }, { t: 'Importe', w: 17, n: 1 }]);
+      var h0 = h; h++;
+      l.forEach(function (r) { r.formas.forEach(function (x) {
+        filaX(wf, h++, [fechaX(r.fecha), r.numero, r.estado, r.razon, x.tipo === 'descuento' ? (x.concepto || 'Descuento') : FORMAS[x.tipo], detalleForma(x).replace(FORMAS[x.tipo], '').replace(/^\s*·\s*/, ''), x.importe], function (row) {
+          row.getCell(1).numFmt = 'dd/mm/yyyy'; row.getCell(7).numFmt = MON; row.getCell(7).font = { bold: true }; row.getCell(6).font = { size: 9, color: { argb: 'FF' + XC.gris } };
+          if (GRUPO[x.tipo] === 'sin') row.eachCell({ includeEmpty: true }, function (cc) { cc.fill = fill('FFF8EC'); });
+        });
+      }); });
+      wf.views = [{ state: 'frozen', ySplit: h0, showGridLines: false }]; if (h > h0 + 1) wf.autoFilter = { from: { row: h0, column: 1 }, to: { row: h - 1, column: 7 } };
+      return bajarX(wb, 'Informe de cobranzas ' + per);
+    }).catch(function (e) { App.toast(e.message, true); }).then(function () { if (btn) { btn.disabled = false; btn.innerHTML = old; } });
   }
 
   /* ---------- acciones del administrador ---------- */
