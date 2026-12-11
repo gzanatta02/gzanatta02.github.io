@@ -70,9 +70,10 @@
     return { cab: cab ? { fecha: cab[0], cod: cab[1], razon: cab[2], vend: cab[3], tipo: cab[4], total: +cab[6] || 0 } : null, hasta: f.hasta || '',
       lineas: (f.lines || []).filter(function (l) { return claveComp(l[5]) === k; }).map(function (l) { return { art: l[2], cant: +l[3] || 0, imp: +l[4] || 0 }; }) };
   }
-  function buscarDetalle(comp) {
-    if (App.datos.ventas && App.datos.ventas.fact) return Promise.resolve(detalleDeVentas(App.datos.ventas, comp));
-    return App.api('cobranzas.factura', { comp: comp }).then(function (r) { return r.datos; }, function (e) {
+  function buscarDetalle(comp, key) {
+    var pl = /^PL-/.test(key || '');
+    if (!pl && App.datos.ventas && App.datos.ventas.fact) return Promise.resolve(detalleDeVentas(App.datos.ventas, comp));
+    return App.api('cobranzas.factura', { comp: comp, key: key || '' }).then(function (r) { return r.datos; }, function (e) {
       if (!App.puede('ventas')) throw e;
       return App.api('ventas').then(function (r) { return detalleDeVentas(r.datos, comp); });
     });
@@ -83,9 +84,9 @@
     var cab = '<div class="fd-cab"><div class="fd-cli"><b>' + esc(r.razon) + '</b><span>' + esc(r.cod) + ' · ' + esc(App.titulo(r.vend)) + '</span></div>' +
       '<div class="fd-kp"><div><span>Emisión</span><b>' + App.fecha(r.emi) + '</b></div><div><span>Vence</span><b>' + App.fecha(venc(r)) + '</b></div><div class="' + (o ? 'w' : '') + '"><span>Días</span><b>' + dd + '</b></div></div>' +
       '<div class="fd-kp dos"><div><span>Facturado</span><b>' + App.plata(r.imp) + '</b></div><div class="pe"><span>Pendiente</span><b>' + App.plata(r.pend) + '</b></div></div></div>';
-    var m = App.modal({ titulo: 'Factura ' + r.comp, cuerpo: cab + '<div class="fd-det"><div class="spin"></div></div>', botones: [{ texto: 'Cerrar', clase: 'ghost' }] });
+    var m = App.modal({ titulo: (/^PL-/.test(r.key || '') ? '' : 'Factura ') + r.comp, cuerpo: cab + '<div class="fd-det"><div class="spin"></div></div>', botones: [{ texto: 'Cerrar', clase: 'ghost' }] });
     m.el.classList.add('fd');
-    buscarDetalle(r.comp).then(function (d) {
+    buscarDetalle(r.comp, r.key).then(function (d) {
       var box = m.el.querySelector('.fd-det'); if (!box) return;
       if (!d || !d.lineas.length) {
         box.innerHTML = '<div class="fd-vacio">' + (d && d.cab ? 'Este comprobante no tiene artículos cargados en el detalle de facturación.' : 'Todavía no está el detalle de esta factura' + (d && d.hasta ? ' (el detalle de facturación llega hasta el ' + esc(d.hasta) + ')' : '') + '. Aparece cuando se actualicen los datos de ventas.') + '</div>';
@@ -95,7 +96,7 @@
       var tot = d.cab ? d.cab.total : sum, dif = Math.round((tot - sum) * 100) / 100;
       box.innerHTML = '<div class="fd-h">Detalle <span>' + d.lineas.length + ' artículo' + (d.lineas.length > 1 ? 's' : '') + ' · ' + App.entero(u) + ' u.</span></div>' +
         d.lineas.map(function (l) {
-          return '<div class="fd-l"><div class="a">' + esc(l.art) + '<small>' + App.entero(l.cant) + ' u. × ' + App.plata(l.cant ? l.imp / l.cant : 0) + '</small></div><div class="n">' + App.plata(l.imp) + '</div></div>';
+          return '<div class="fd-l"><div class="a">' + esc(l.art) + (l.cant ? '<small>' + App.entero(l.cant) + (l.u ? ' ' + l.u : ' u.') + ' × ' + App.plata(l.imp / l.cant) + '</small>' : '') + '</div><div class="n">' + App.plata(l.imp) + '</div></div>';
         }).join('') +
         (Math.abs(dif) >= 1 ? '<div class="fd-l x"><div class="a">Impuestos y otros</div><div class="n">' + App.plata(dif) + '</div></div>' : '') +
         '<div class="fd-t"><span>Total del comprobante</span><b>' + App.plata(tot) + '</b></div>';
@@ -103,6 +104,8 @@
       var box = m.el.querySelector('.fd-det'); if (box) box.innerHTML = '<div class="fd-vacio">No se pudo traer el detalle: ' + esc(e.message) + '</div>';
     });
   }
+
+  App.verFactura = function (r) { detalle(r); };
 
   function pintar(main, d) {
     var filas = d.filas || [];
@@ -143,7 +146,7 @@
         html += '<div class="kb-cli"><div class="kb-ch"><span class="nm">' + esc(g[0].razon) + '</span><span class="cd">' + esc(g[0].cod) + ' · ' + g.length + ' comprobante' + (g.length > 1 ? 's' : '') + '</span></div>' +
           g.map(function (r) {
             var dd = App.dias(r.emi), o = viejo(r);
-            return '<div class="kb-r' + (o ? ' old' : '') + '" data-comp="' + esc(r.comp) + '" title="Ver detalle de la factura"><span class="e">' + App.fecha(r.emi) + '</span><span class="vc"><small>vence </small>' + App.fecha(venc(r)) + '</span><span class="n d"><i class="pill' + (o ? ' w' : '') + '">' + dd + ' d</i></span><span class="cp">' + esc(r.comp) + '</span><span class="n fa"><small>de </small>' + App.plata(r.imp) + '</span><span class="n pe">' + App.plata(r.pend) + '</span></div>';
+            return '<div class="kb-r' + (o ? ' old' : '') + '" data-comp="' + esc(r.key || r.comp) + '" title="Ver detalle de la factura"><span class="e">' + App.fecha(r.emi) + '</span><span class="vc"><small>vence </small>' + App.fecha(venc(r)) + '</span><span class="n d"><i class="pill' + (o ? ' w' : '') + '">' + dd + ' d</i></span><span class="cp">' + esc(r.comp) + '</span><span class="n fa"><small>de </small>' + App.plata(r.imp) + '</span><span class="n pe">' + App.plata(r.pend) + '</span></div>';
           }).join('') +
           '<div class="kb-sub"><span class="lb">Subtotal ' + esc(g[0].razon) + '</span><span class="n fa"><small>Facturado </small>' + App.plata(si) + '</span><span class="n pe"><small>Pendiente </small>' + App.plata(sp) + '</span></div></div>';
       });
@@ -156,7 +159,7 @@
     $('#kxls', main).onclick = function () { excel(filas, vends); };
     $('#kpdf', main).onclick = function () { pdf(sel, st.vend); };
     App.$$('#vtabs .chip, .kb-rr[data-v]', main).forEach(function (b) { b.onclick = function () { st.vend = b.dataset.v; pintar(main, d); window.scrollTo(0, 0); }; });
-    App.$$('.kb-r[data-comp]', main).forEach(function (el) { el.onclick = function () { detalle(filas.filter(function (r) { return String(r.comp) === el.dataset.comp; })[0]); }; });
+    App.$$('.kb-r[data-comp]', main).forEach(function (el) { el.onclick = function () { detalle(filas.filter(function (r) { return String(r.key || r.comp) === el.dataset.comp; })[0]); }; });
     var qi = $('#kq', main);
     qi.oninput = function () { st.q = qi.value; esperar(function () { var pos = qi.selectionStart; pintar(main, d); var n = $('#kq', main); n.focus(); n.setSelectionRange(pos, pos); }); };
   }

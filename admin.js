@@ -2,7 +2,8 @@
 (function () {
   'use strict';
   var esc = App.esc, $ = App.$;
-  var SEC_EDITABLES = ['gastos', 'carga'];
+  var SEC_EDITABLES = ['gastos', 'carga', 'cuentas'];
+  var EDI_TXT = { cuentas: 'Cuentas corrientes (cargar recibos)' };
 
   /* ---------- Usuarios ---------- */
   App.ruta('admin/usuarios', function (main, p, forzar) {
@@ -42,7 +43,12 @@
       '<div class="grid2"><label class="fld">Rol<select name="rol"' + (esYo ? ' disabled' : '') + '><option value="usuario"' + (v.rol !== 'admin' ? ' selected' : '') + '>Usuario</option><option value="admin"' + (v.rol === 'admin' ? ' selected' : '') + '>Administrador (ve y modifica todo)</option></select></label>' +
       '<label class="fld">Estado<select name="activo"' + (esYo ? ' disabled' : '') + '><option value="1"' + (v.activo ? ' selected' : '') + '>Activo</option><option value="0"' + (!v.activo ? ' selected' : '') + '>Bloqueado</option></select></label></div>' +
       '<div id="uperm"><div class="blk">Secciones que puede ver</div>' + checks('sec', secKeys.map(function (k) { return [k, m.secciones[k]]; }), expand(v.secciones, secKeys)) +
-      '<div class="blk">Puede modificar</div>' + checks('edi', SEC_EDITABLES.map(function (k) { return [k, m.secciones[k]]; }), expand(v.edita, SEC_EDITABLES)) +
+      '<div class="blk">Puede modificar</div>' + checks('edi', SEC_EDITABLES.map(function (k) { return [k, EDI_TXT[k] || m.secciones[k]]; }), expand(v.edita, SEC_EDITABLES)) +
+      '<div id="ucc" class="cc-perm" hidden><div class="blk">En «Cuentas corrientes» ve a</div>' +
+      '<div class="checks"><label class="ck"><input type="radio" name="ccal" value="todos">Todos los clientes</label><label class="ck"><input type="radio" name="ccal" value="V">Los de uno o más vendedores</label><label class="ck"><input type="radio" name="ccal" value="C">Clientes elegidos</label></div>' +
+      '<div id="uccv" class="cc-sub"></div><div id="uccc" class="cc-sub"></div>' +
+      '<div class="checks" style="margin-top:6px"><label class="ck"><input type="checkbox" name="anula" value="1"' + (v.anula ? ' checked' : '') + '>Puede anular recibos</label></div>' +
+      '<p class="hint" style="margin:4px 0 10px">Si carga recibos, quedan en revisión hasta que los apruebe un administrador.</p></div>' +
       '<div class="blk">En «Gastos por socio y sociedad» ve a</div>' +
       '<div class="checks"><label class="ck"><input type="checkbox" id="ctodos">Todos</label></div>' +
       '<div class="hint" style="margin:-4px 0 6px">Socios</div>' + checks('ent', m.socios.map(function (e) { return [e, App.titulo(e)]; }), expand(v.entidades, ents)) +
@@ -63,7 +69,9 @@
       if (!f.reportValidity()) return;
       var vals = function (n) { return App.$$('input[name=' + n + ']:checked', el).map(function (x) { return x.value; }); };
       var datos = { usuario: u ? u.usuario : f.usuario.value.trim().toLowerCase(), nombre: f.nombre.value.trim(), rol: f.rol.value, activo: f.activo.value === '1',
-        secciones: vals('sec'), edita: vals('edi'), entidades: vals('ent') };
+        secciones: vals('sec'), edita: vals('edi'), entidades: vals('ent'), anula: !!$('input[name=anula]:checked', el), clientes: alcance(el) };
+      if (datos.rol !== 'admin' && datos.secciones.indexOf('cuentas') >= 0 && datos.clientes === null) { er.hidden = false; er.textContent = 'Elegí qué clientes ve en Cuentas corrientes.'; return; }
+      if (datos.clientes === null) datos.clientes = '';
       if (datos.rol !== 'admin' && !datos.secciones.length) { er.hidden = false; er.textContent = 'Elegí al menos una sección.'; return; }
       if (datos.rol !== 'admin' && datos.secciones.indexOf('gastos') >= 0 && !datos.entidades.length) { er.hidden = false; er.textContent = 'Elegí qué socios o sociedades ve en Gastos.'; return; }
       datos.edita = datos.edita.filter(function (s) { return datos.secciones.indexOf(s) >= 0; });
@@ -75,21 +83,66 @@
       }).catch(function (e) { er.hidden = false; er.textContent = e.message; bt.disabled = false; });
     } });
     App.modal({ titulo: u ? 'Editar usuario' : 'Nuevo usuario', cuerpo: cuerpo, botones: botones, alAbrir: function (el) {
+      $('#ucc', el).dataset.ini = v.clientes || '';
       var sync = function () {
-        App.$$('.ck', el).forEach(function (l) { var i = l.querySelector('input'); l.classList.toggle('on', i.checked); });
+        App.$$('.ck', el).forEach(function (l) { var i = l.querySelector('input'); if (i) l.classList.toggle('on', i.checked); });
         var adm = $('select[name=rol]', el).value === 'admin';
         $('#uperm', el).style.opacity = adm ? .45 : 1; $('#uperm', el).style.pointerEvents = adm ? 'none' : '';
         var ent = App.$$('input[name=ent]', el); $('#ctodos', el).checked = ent.every(function (x) { return x.checked; });
         $('#ctodos', el).parentNode.classList.toggle('on', $('#ctodos', el).checked);
+        var vecc = !!$('input[name=sec][value=cuentas]:checked', el);
+        $('#ucc', el).hidden = !vecc;
+        if (vecc) pintarAlcance(el);
       };
       el.addEventListener('change', function (e) {
         if (e.target.id === 'ctodos') App.$$('input[name=ent]', el).forEach(function (x) { x.checked = e.target.checked; });
         if (e.target.name === 'edi' && e.target.checked) { var s = $('input[name=sec][value=' + e.target.value + ']', el); if (s) s.checked = true; }
         if (e.target.name === 'sec' && !e.target.checked) { var d = $('input[name=edi][value=' + e.target.value + ']', el); if (d) d.checked = false; }
+        if (e.target.name === 'ccal') mostrarModo(el);
         sync();
       });
       sync();
     } });
+  }
+
+  /* alcance de clientes en Cuentas corrientes: '' (todos), V:VEND1|VEND2, C:COD1,COD2 */
+  var CC = null, ccPend = null;
+  function datosCC() {
+    if (CC) return Promise.resolve(CC);
+    if (!ccPend) ccPend = App.api('cc').then(function (r) { CC = r.datos; return CC; });
+    return ccPend;
+  }
+  function pintarAlcance(el) {
+    var box = $('#ucc', el);
+    if (!box.dataset.listo) {
+      box.dataset.listo = '1';
+      var ini = String(box.dataset.ini || '');
+      var modo = ini.indexOf('V:') === 0 ? 'V' : ini.indexOf('C:') === 0 ? 'C' : 'todos';
+      $('input[name=ccal][value=' + modo + ']', el).checked = true;
+      var selV = modo === 'V' ? ini.slice(2).split('|') : [], selC = modo === 'C' ? ini.slice(2).split(',') : [];
+      $('#uccv', el).innerHTML = $('#uccc', el).innerHTML = '<div class="hint">Cargando clientes…</div>';
+      datosCC().then(function (d) {
+        $('#uccv', el).innerHTML = checks('ccv', d.vendedores.map(function (v) { return [v, App.titulo(v)]; }), selV);
+        var cl = Object.keys(d.clientes).map(function (k) { return d.clientes[k]; }).sort(function (a, b) { return a.razon.localeCompare(b.razon); });
+        $('#uccc', el).innerHTML = '<input class="search" id="uccq" placeholder="Buscar cliente" style="margin:4px 0 8px;width:100%"><div class="cc-cks">' + checks('ccc', cl.map(function (c) { return [c.cod, c.razon + ' · ' + c.cod]; }), selC) + '</div>';
+        $('#uccq', el).oninput = function () { var q = this.value.toLowerCase(); App.$$('#uccc .ck', el).forEach(function (l) { l.style.display = l.textContent.toLowerCase().indexOf(q) >= 0 ? '' : 'none'; }); };
+        App.$$('#ucc .ck', el).forEach(function (l) { l.classList.toggle('on', l.querySelector('input').checked); });
+        mostrarModo(el);
+      }).catch(function (e) { $('#uccv', el).innerHTML = '<div class="err">' + esc(e.message) + '</div>'; $('#uccc', el).innerHTML = ''; });
+    }
+    mostrarModo(el);
+  }
+  function mostrarModo(el) {
+    var m = ($('input[name=ccal]:checked', el) || {}).value || 'todos';
+    $('#uccv', el).hidden = m !== 'V'; $('#uccc', el).hidden = m !== 'C';
+  }
+  function alcance(el) {
+    if ($('#ucc', el).hidden || !$('#ucc', el).dataset.listo) return $('#ucc', el).dataset.ini || '';
+    var m = ($('input[name=ccal]:checked', el) || {}).value || 'todos';
+    if (m === 'todos') return '';
+    var l = App.$$('input[name=' + (m === 'V' ? 'ccv' : 'ccc') + ']:checked', el).map(function (x) { return x.value; });
+    if (!l.length) return null;
+    return m + ':' + l.join(m === 'V' ? '|' : ',');
   }
 
   function mostrarClave(u, clave, main) {

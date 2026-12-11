@@ -38,6 +38,12 @@
     }, { forzar: forzar });
   }
 
+  /** Sello de cuenta corriente: las facturadas antes de arrancar ya están en Tango; las nuevas entran como cargo. */
+  function sello(pl, d) {
+    if (!pl.facturada || !d || !d.ccActivo) return '';
+    return pl.enTango ? '<span class="tag sello-tg">✓ Pasada por Tango</span>' : '<span class="tag a">En cuenta corriente</span>';
+  }
+
   /* ---------- cálculos ---------- */
   function calcCliente(c) {
     var sub = 0, iva = 0, bruto = 0, cajas = 0;
@@ -80,7 +86,7 @@
       var c = calcPlanilla(pl);
       var nombres = pl.clientes.map(function (x) { return x.razon || x.cod; }).join(', ');
       return '<a class="row click ' + (pl.facturada ? '' : 'old') + '" style="text-decoration:none;color:inherit" href="#/carga/ver/' + encodeURIComponent(pl.numero) + '"><div class="t">N° ' + esc(pl.numero) + ' · ' + esc(nombres) + '</div><div class="a">' + App.plata(c.total) + '</div>' +
-        '<div class="m"><span class="tag ' + (pl.facturada ? 'ok' : 'w') + '">' + (pl.facturada ? 'Facturada' : 'Pendiente') + '</span><span>' + App.fecha(pl.fecha) + '</span><span>' + esc(pl.vendedor || 'Sin vendedor') + '</span>' + (pl.transporte ? '<span>' + esc(pl.transporte) + '</span>' : '') + '<span>' + App.entero(c.cajas) + ' cajas</span></div></a>';
+        '<div class="m"><span class="tag ' + (pl.facturada ? 'ok' : 'w') + '">' + (pl.facturada ? 'Facturada' : 'Pendiente') + '</span>' + sello(pl, d) + '<span>' + App.fecha(pl.fecha) + '</span><span>' + esc(pl.vendedor || 'Sin vendedor') + '</span>' + (pl.transporte ? '<span>' + esc(pl.transporte) + '</span>' : '') + '<span>' + App.entero(c.cajas) + ' cajas</span></div></a>';
     }).join('') + '</div>';
     main.innerHTML = html;
     App.$$('#pfil .chip', main).forEach(function (b) { b.onclick = function () { filtro = b.dataset.f; listado(main, d); }; });
@@ -89,7 +95,7 @@
   /* ---------- detalle ---------- */
   function detalle(main, pl, bases) {
     var c = calcPlanilla(pl), ed = App.edita('carga');
-    var html = '<div class="ph"><div><h1>Planilla N° ' + esc(pl.numero) + ' <span class="tag ' + (pl.facturada ? 'ok' : 'w') + '" style="font-size:12px">' + (pl.facturada ? 'Facturada' : 'Pendiente de factura') + '</span></h1><div class="sub">' + App.fecha(pl.fecha) + ' · ' + esc(pl.vendedor || 'Sin vendedor') + ' · ' + esc(pl.transporte || 'Sin transporte') + '</div></div>' +
+    var html = '<div class="ph"><div><h1>Planilla N° ' + esc(pl.numero) + ' <span class="tag ' + (pl.facturada ? 'ok' : 'w') + '" style="font-size:12px">' + (pl.facturada ? 'Facturada' : 'Pendiente de factura') + '</span>' + sello(pl, App.datos.planillas) + '</h1><div class="sub">' + App.fecha(pl.fecha) + ' · ' + esc(pl.vendedor || 'Sin vendedor') + ' · ' + esc(pl.transporte || 'Sin transporte') + '</div></div>' +
       '<div class="acts noprint"><a class="btn ghost sm" href="#/carga">' + App.icono('atras') + 'Volver</a><button class="btn sec sm" id="ppdf">' + App.icono('imprimir') + 'PDF con precios</button><button class="btn sec sm" id="ppdfs">PDF sin precios</button>' +
       (ed ? '<button class="btn sm ' + (pl.facturada ? 'sec' : '') + '" id="pfact">' + (pl.facturada ? 'Marcar pendiente' : '✓ Marcar facturada') + '</button><a class="btn sec sm" href="#/carga/editar/' + encodeURIComponent(pl.numero) + '">' + App.icono('lapiz') + 'Editar</a><button class="btn danger sm" id="pborrar">' + App.icono('tacho') + 'Borrar</button>' : '') + '</div></div>' +
       '<div class="kpis"><div class="kpi"><div class="l">Monto total de mercadería</div><div class="v">' + App.plata(c.total) + '</div></div><div class="kpi"><div class="l">Cajas</div><div class="v">' + App.entero(c.cajas) + '</div>' + (c.paletas ? '<div class="s">' + c.paletas.toLocaleString('es-AR', { maximumFractionDigits: 2 }) + ' paletas</div>' : '') + '</div><div class="kpi"><div class="l">Clientes</div><div class="v">' + pl.clientes.length + '</div></div></div>' +
@@ -120,7 +126,7 @@
     if (bf) bf.onclick = function () {
       bf.disabled = true;
       App.api('carga.facturada', { numero: pl.numero, valor: !pl.facturada }).then(function () {
-        pl.facturada = !pl.facturada; App.datos.resumen = null; App.LS.del('cache.' + App.user.usuario + '.planillas');
+        pl.facturada = !pl.facturada; App.datos.resumen = null; App.datos.cc = null; App.datos.cobranzas = null; App.LS.del('cache.' + App.user.usuario + '.planillas'); App.LS.del('cache.' + App.user.usuario + '.cc'); App.LS.del('cache.' + App.user.usuario + '.cobranzas');
         App.toast(pl.facturada ? 'Planilla ' + pl.numero + ' marcada como facturada.' : 'Planilla ' + pl.numero + ' vuelve a pendiente.');
         detalle(main, pl);
       }).catch(function (e) { bf.disabled = false; App.toast(e.message, true); });

@@ -63,7 +63,8 @@
     llave: '<circle cx="8" cy="15" r="4"/><path d="M11 12 20 3M16 7l3 3"/>',
     lista: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
     ventas: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
-    totals: '<path d="M7 7h11l-3-3M17 17H6l3 3"/>'
+    totals: '<path d="M7 7h11l-3-3M17 17H6l3 3"/>',
+    cuentas: '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5"/><path d="M9 12h7M9 16h7"/>'
   };
   App.icono = function (n) { return '<svg class="i" viewBox="0 0 24 24" aria-hidden="true">' + (ICONOS[n] || '') + '</svg>'; };
 
@@ -232,6 +233,7 @@
     { r: 'cajas', t: 'Cajas', i: 'cajas', sec: 'cajas' },
     { r: 'ventas', t: 'Ventas', i: 'ventas', sec: 'ventas' },
     { r: 'cobranzas', t: 'Cobranzas', i: 'cobranzas', sec: 'cobranzas' },
+    { r: 'cuentas', t: 'Cuentas', i: 'cuentas', sec: 'cuentas', largo: 'Cuentas corrientes' },
     { r: 'gastos', t: 'Gastos', i: 'gastos', sec: 'gastos', largo: 'Gastos por socio y sociedad' },
     { r: 'carga', t: 'Carga', i: 'carga', sec: 'carga', largo: 'Planilla de carga' },
     { r: 'totals', t: 'Totals', i: 'totals', sec: 'totals', largo: 'Acuerdo Totals' }
@@ -297,7 +299,7 @@
     var nombre = partes[0], params = partes.slice(1).map(decodeURIComponent);
     if (nombre === 'admin') { nombre = 'admin/' + (params.shift() || 'usuarios'); }
     var fn = App.rutas[nombre];
-    var sec = { cajas: 'cajas', cobranzas: 'cobranzas', gastos: 'gastos', carga: 'carga', ventas: 'ventas', totals: 'totals' }[nombre];
+    var sec = { cajas: 'cajas', cobranzas: 'cobranzas', gastos: 'gastos', carga: 'carga', ventas: 'ventas', totals: 'totals', cuentas: 'cuentas' }[nombre];
     if (!fn || (sec && !App.puede(sec)) || (nombre.indexOf('admin/') === 0 && !App.esAdmin())) { location.hash = '#/inicio'; return; }
     document.body.dataset.sec = sec || (nombre.indexOf('admin') === 0 ? 'admin' : '');
     App.cajon(false);
@@ -346,6 +348,11 @@
         var k = d.cobranzas || {};
         html += '<a class="mod cobranzas" href="#/cobranzas"><h3><i></i>Cobranzas</h3><div class="d">Facturas pendientes de cobro por vendedor.</div>' + err(k) +
           '<div class="nums">' + num('Saldo a cobrar', k.total != null ? App.plataCorta(k.total) : '—') + num('Con más de 30 días', k.mas30 != null ? App.plataCorta(k.mas30) : '—', 'wrn') + '</div><div class="go">Ver cobranzas →</div></a>';
+      }
+      if (App.puede('cuentas')) {
+        var q = d.cuentas || {};
+        html += '<a class="mod cuentas" href="#/cuentas"><h3><i></i>Cuentas corrientes</h3><div class="d">Saldos de clientes, recibos y cobros.</div>' + err(q) +
+          '<div class="nums">' + num('Saldo de las cuentas', q.saldo != null ? App.plataCorta(q.saldo) : '—') + num(q.admin ? 'Recibos a revisar' : 'Recibos en revisión', q.revisar != null ? String(q.revisar) : '—', q.revisar ? 'wrn' : '') + '</div><div class="go">Ver cuentas →</div></a>';
       }
       if (App.puede('gastos')) {
         var g = d.gastos || {};
@@ -412,7 +419,7 @@
     }).catch(function (e) { App.toast(e.message, true); });
   };
   /** Muestra un documento listo para imprimir o «Guardar como PDF». */
-  var SEC_PR = { ventas: 'Ventas', totals: 'Acuerdo Totals', cajas: 'Cajas', cobranzas: 'Cobranzas', gastos: 'Gastos por socio y sociedad', carga: 'Planilla de carga', admin: 'Administración' };
+  var SEC_PR = { ventas: 'Ventas', totals: 'Acuerdo Totals', cajas: 'Cajas', cobranzas: 'Cobranzas', gastos: 'Gastos por socio y sociedad', carga: 'Planilla de carga', cuentas: 'Cuentas corrientes', admin: 'Administración' };
   /** Arma el documento y abre «Imprimir / Guardar como PDF». opts.sinCabecera: el html trae su propio encabezado. */
   App.imprimir = function (titulo, sub, html, opts) {
     opts = opts || {};
@@ -441,7 +448,7 @@
   };
 
   /* ---------- arranque ---------- */
-  App.VERSION = '1.8.2';
+  App.VERSION = '1.9.0';
   App.iniciar = function () {
     window.addEventListener('hashchange', function () { App.ir(); });
     window.addEventListener('online', function () { var o = $('#offline'); if (o) o.hidden = true; });
