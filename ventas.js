@@ -427,10 +427,20 @@ function xlsArt(st, lines, title) {
   const r = artRange(st), ls = lines.filter(l => (!r.from || l.fecha >= r.from) && (!r.to || l.fecha <= r.to));
   const agg = new Map(); ls.forEach(l => { const p = agg.get(l.art) || [0, 0]; p[0] += l.uni; p[1] += l.imp; agg.set(l.art, p); });
   const rows = [...agg.entries()].sort((a, b) => b[1][0] - a[1][0]), tu = sumBy(rows, x => x[1][0]) || 1;
-  const out = rows.map(([a, [u, i]], ix) => ({ c: [ix + 1, a, u, u / tu, i] }));
-  out.push({ k: "tot", c: [null, `TOTAL (${rows.length} artículos)`, sumBy(rows, x => x[1][0]), 1, sumBy(rows, x => x[1][1])] });
+  const COD = FACT.codigos || {};
+  const out = rows.map(([a, [u, i]], ix) => ({ c: [ix + 1, COD[a] || "", a, u, u / tu, i] }));
+  out.push({ k: "tot", c: [null, "", `TOTAL (${rows.length} artículos)`, sumBy(rows, x => x[1][0]), 1, sumBy(rows, x => x[1][1])] });
   return { name: "Artículos", title, sub: "Período: " + r.label + " — unidades (cajas × botellas por caja)",
-    columns: [{ h: "#", w: 6, t: "int", sum: false }, { h: "Artículo", w: 44 }, { h: "Unidades", w: 14, t: "int" }, { h: "% del total", w: 12, t: "pct", sum: false }, { h: "Importe sin impuestos", w: 22, t: "money" }], rows: out, note: NOTE_MANUAL };
+    columns: [{ h: "#", w: 6, t: "int", sum: false }, { h: "Código", w: 17 }, { h: "Artículo", w: 44 }, { h: "Unidades", w: 14, t: "int" }, { h: "% del total", w: 12, t: "pct", sum: false }, { h: "Importe sin impuestos", w: 22, t: "money" }], rows: out, note: NOTE_MANUAL };
+}
+function xlsDetArt(st, lines, cs) {
+  const COD = FACT.codigos || {}, porN = new Map(fComps.map(c => [c.n, c]));
+  const ok = new Set(cs.map(c => c.n));
+  const ls = lines.filter(l => ok.has(l.n)).sort((a, b) => a.fecha - b.fecha || String(a.n).localeCompare(String(b.n)));
+  const rows = ls.map(l => { const c = porN.get(l.n) || {}; return { c: [dOnly(l.fecha), l.n, c.cli || l.cod, c.vend || "", COD[l.art] || "", l.art, l.uni, l.imp] }; });
+  rows.push({ k: "tot", c: [null, `TOTAL (${ls.length} renglones)`, "", "", "", "", sumBy(ls, l => l.uni), sumBy(ls, l => l.imp)] });
+  return { name: "Detalle por artículo", title: "Facturación distribución — detalle por comprobante y artículo", sub: fRange().label + " — mismos comprobantes que la hoja «Comprobantes», con código de artículo",
+    columns: [{ h: "Fecha", w: 12, t: "date" }, { h: "Comprobante", w: 18 }, { h: "Cliente", w: 34 }, { h: "Vendedor", w: 20 }, { h: "Código", w: 17 }, { h: "Artículo", w: 42 }, { h: "Unidades", w: 12, t: "int" }, { h: "Importe sin impuestos", w: 20, t: "money" }], rows, note: NOTE_MANUAL };
 }
 function xlsFact(full) {
   const save = fst.per, saveA = AST.ventas.per; if (full) { fst.per = "anio"; AST.ventas.per = "todo"; }
@@ -455,6 +465,7 @@ function xlsFact(full) {
     { name: "Por cliente", title: "Facturación distribución — por cliente", sub: `${r.label} — ${vtxt}`, columns: [{ h: "Cliente", w: 34 }, { h: "Vendedor", w: 20 }, { h: "Comprobantes", w: 14, t: "int" }, { h: "Facturado", w: 20, t: "money" }], rows: crows },
     { name: "Por mes", title: "Facturación distribución — por mes", sub: vtxt, columns: [{ h: "Mes", w: 18 }, { h: "Comprobantes", w: 14, t: "int" }, { h: "Facturado", w: 20, t: "money" }], rows: mrows },
     xlsArt(AST.ventas, fLines, "Facturación distribución — ventas por artículo"),
+    xlsDetArt(AST.ventas, fLines, cs),
   ];
   fst.per = save; AST.ventas.per = saveA;
   return sheets;
