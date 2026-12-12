@@ -540,6 +540,12 @@ function xlsConsol(full) {
     const $ = id => ROOT.getElementById(id);
 const tst = { mes: ((TOT.meses.find(m => m.enCurso) || TOT.meses[TOT.meses.length - 1]) || {}).id || "__ALL__" };
 const botEq = v => Math.round(v / 2250).toLocaleString("es-AR");
+// botellas que quedan (o que sobran de más) = crédito en botellas − botellas retiradas
+// Si sobró crédito y el crédito es en botellas (desde nov-2026): botellas del crédito − retiradas.
+// Si no (meses viejos con crédito en pesos, o excedente): equivalente aproximado ÷ $ 2.250.
+const botPorU = m => !!(m && m.botSaldo > 0 && m.aEntregar && m.retiradas && m.aEntregar > m.retiradas);
+const botU = m => botPorU(m) ? Math.round(m.aEntregar - m.retiradas).toLocaleString("es-AR") : "≈ " + botEq(Math.abs((m && m.botSaldo) || 0));
+const botL = m => botPorU(m) ? " (crédito − retiradas)" : " (÷ $ 2.250 promedio)";
 function tcBar() {
   const h = TOT.tcHist || [], t = h[h.length - 1], cur = TOT.meses.find(m => m.enCurso);
   if (!t) return "";
@@ -560,7 +566,7 @@ function renderTotals() {
     <div class="kpi chk big"><div class="kl">Totals le debe a UNITUR</div><div class="kv">${fmt(pend)}</div><div class="ksub">${ms.filter(m => m.pendiente > 0).map(m => m.label).join(" + ")}</div></div>
     <div class="kpi"><div class="kl">Pagado por Totals (${TOT.pagos.length} pagos)</div><div class="kv">${fmt(pag)}</div></div>
     <div class="kpi"><div class="kl">Último mes conciliado: ${esc(last.label)}</div><div class="kv">${fmt(last.saldo)}</div><div class="ksub">${last.pendiente > 0 ? "Pendiente de pago" : "Pagado"}</div></div>
-    ${cur ? `<div class="kpi"><div class="kl">${esc(cur.label)} en curso (al ${cur.hasta.slice(0, 5)})</div><div class="kv">${fmt(cur.saldo)}</div><div class="ksub">en dólares, más <b>${fmt(cur.botSaldo)}</b> en botellas sin retirar (≈ ${botEq(cur.botSaldo)} botellas)</div></div>` : ""}
+    ${cur ? `<div class="kpi"><div class="kl">${esc(cur.label)} en curso (al ${cur.hasta.slice(0, 5)})</div><div class="kv">${fmt(cur.saldo)}</div><div class="ksub">en dólares, más <b>${fmt(cur.botSaldo)}</b> en botellas sin retirar (${botU(cur)} botellas)</div></div>` : ""}
     <div class="kpi"><div class="kl">Retiros de socios y gastos (${esc(ms[0].label)} a ${esc(ms[ms.length - 1].label)})</div><div class="kv">${fmt(ret)}</div><div class="ksub">≈ USD ${Math.round(retUsd).toLocaleString("es-AR")} de los ${(24500 * ms.length).toLocaleString("es-AR")} del período</div></div>`;
   $("ttabs").innerHTML = [["__ALL__", "Resumen"], ...ms.map(m => [m.id, m.label])].map(([k, l]) => `<button class="tab ${tst.mes === k ? "on" : ""}" data-m="${k}">${esc(l)}${k !== "__ALL__" ? (ms.find(x => x.id === k).enCurso ? ' <span class="tabbadge">en curso</span>' : ms.find(x => x.id === k).pendiente > 0 ? ' <span class="tabbadge warn">pend.</span>' : "") : ""}</button>`).join("");
   $("ttabs").querySelectorAll(".tab").forEach(b => b.onclick = () => { tst.mes = b.dataset.m; renderTotals(); });
@@ -578,7 +584,7 @@ function totComo() {
 function totResumen() {
   const ms = TOT.meses;
   const rows = ms.map(m => `<tr class="${m.pendiente > 0 ? "pendrow" : ""}"><td><button class="vlink" data-m="${m.id}">${esc(m.label)}</button><span class="code">TC $ ${m.tc.toLocaleString("es-AR")}</span></td>
-    <td class="r">${fmt(m.usdPesos)}</td><td class="r out">− ${fmt(m.retiros)}</td><td class="r ${m.botSaldo < 0 ? "out" : "muted"}">${m.botSaldo < 0 ? "− " + fmt(-m.botSaldo) : m.botSaldo > 0 ? (m.enCurso ? fmt(m.botSaldo) + " sin usar" : "+ " + fmt(m.botSaldo) + " ↪") + `<span class="code">≈ ${botEq(m.botSaldo)} botellas</span>` : "–"}</td>
+    <td class="r">${fmt(m.usdPesos)}</td><td class="r out">− ${fmt(m.retiros)}</td><td class="r ${m.botSaldo < 0 ? "out" : "muted"}">${m.botSaldo < 0 ? "− " + fmt(-m.botSaldo) : m.botSaldo > 0 ? (m.enCurso ? fmt(m.botSaldo) + " sin usar" : "+ " + fmt(m.botSaldo) + " ↪") + `<span class="code">${botU(m)} botellas</span>` : "–"}</td>
     <td class="r hide-sm">${m.pagosUnitur ? fmt(m.pagosUnitur) : "–"}</td><td class="r strong ${m.saldo < 0 ? "out" : ""}">${sfmt(m.saldo)}</td>
     <td class="r">${m.enCurso ? `<span class="badge muted2">En curso al ${m.hasta.slice(0, 5)}</span>` : m.pendiente > 0 ? `<span class="badge urg">Pendiente ${fmt(m.pendiente)}</span>` : m.saldo < 0 ? `<span class="badge muted2">Compensado</span>` : `<span class="badge dep">Pagado</span>`}</td></tr>`).join("");
   const t = k => sumBy(ms.filter(m => !m.enCurso), m => m[k]);
@@ -596,8 +602,8 @@ function totMes(m) {
   const line = (label, val, cls, note) => `<div class="wline ${cls || ""}"><div><div class="wl">${label}</div>${note ? `<div class="code">${note}</div>` : ""}</div><div class="wv">${val}</div></div>`;
   const bot = m.botSaldo < 0
     ? line("Excedente: UNITUR debe a Totals", "− " + fmt(-m.botSaldo), "neg", `Retiró ${m.retiradas.toLocaleString("es-AR")} botellas sobre un crédito de ${Math.round(m.aEntregar).toLocaleString("es-AR")}; lo que excede se paga a costo industrial`)
-    : m.enCurso ? line("Crédito sin usar hasta ahora", fmt(m.botSaldo) + `<div class="code">≈ ${botEq(m.botSaldo)} botellas</div>`, "", `Retiró ${m.retiradas.toLocaleString("es-AR")} botellas de ${Math.round(m.aEntregar).toLocaleString("es-AR")} (${fmt(m.credito - m.botSaldo)} a precio de lista Totals)`)
-    : line("Sin excedente", m.botSaldo > 0 ? fmt(m.botSaldo) + ` ↪ al mes siguiente (≈ ${botEq(m.botSaldo)} botellas)` : "–", "muted", `Retiró ${m.retiradas.toLocaleString("es-AR")} botellas sobre un crédito de ${Math.round(m.aEntregar).toLocaleString("es-AR")}`);
+    : m.enCurso ? line("Crédito sin usar hasta ahora", fmt(m.botSaldo) + `<div class="code">${botU(m)} botellas</div>`, "", `Retiró ${m.retiradas.toLocaleString("es-AR")} botellas de ${Math.round(m.aEntregar).toLocaleString("es-AR")} (${fmt(m.credito - m.botSaldo)} a precio de lista Totals)`)
+    : line("Sin excedente", m.botSaldo > 0 ? fmt(m.botSaldo) + ` ↪ al mes siguiente (${botU(m)} botellas)` : "–", "muted", `Retiró ${m.retiradas.toLocaleString("es-AR")} botellas sobre un crédito de ${Math.round(m.aEntregar).toLocaleString("es-AR")}`);
   return `<section><h2>${esc(m.label)} ${m.anio || ""}${m.enCurso ? " · en curso" : ""}</h2><div class="h2sub">${m.enCurso ? `Retiros y botellas al ${m.hasta}. Tipo de cambio $ ${m.tc.toLocaleString("es-AR")}${m.tcInfo ? ` (el más alto entre Banco Nación y DolarHoy del ${m.tcInfo.fecha.slice(0, 5)})` : ""}. El mes se cierra a fin de mes: los números van a cambiar.` : `Tipo de cambio de cierre: $ ${m.tc.toLocaleString("es-AR")}`}</div>
     <div class="mesgrid">
       <div class="card wcard"><div class="wtitle"><span class="stn">1</span>Dólares</div>
@@ -608,14 +614,14 @@ function totMes(m) {
         <div class="bot3">
           <div class="b3"><div class="b3l">Crédito del mes</div><div class="b3v">${fmt(m.credito)}</div><div class="b3u">${Math.round(m.aEntregar).toLocaleString("es-AR")} botellas</div></div>
           <div class="b3"><div class="b3l">Botellas retiradas</div><div class="b3v">${fmt(m.credito - m.botSaldo)}</div><div class="b3u">${Math.round(m.retiradas).toLocaleString("es-AR")} botellas</div></div>
-          <div class="b3 ${m.botSaldo < 0 ? "neg" : "rest"}"><div class="b3l">${m.botSaldo < 0 ? "Excedente (se paga)" : "Saldo restante"}</div><div class="b3v">${m.botSaldo < 0 ? "− " + fmt(-m.botSaldo) : fmt(m.botSaldo)}</div><div class="b3u">≈ ${botEq(Math.abs(m.botSaldo))} botellas${m.botSaldo < 0 ? " de más" : ""} (÷ $ 2.250 promedio)</div></div>
+          <div class="b3 ${m.botSaldo < 0 ? "neg" : "rest"}"><div class="b3l">${m.botSaldo < 0 ? "Excedente (se paga)" : "Saldo restante"}</div><div class="b3v">${m.botSaldo < 0 ? "− " + fmt(-m.botSaldo) : fmt(m.botSaldo)}</div><div class="b3u">${botU(m)} botellas${m.botSaldo < 0 ? " de más" : ""}${botL(m)}</div></div>
         </div>
         ${m.enCurso && m.botSaldo >= 0 ? "" : bot}</div>
       <div class="card wcard"><div class="wtitle"><span class="stn">3</span>Pagos de UNITUR a Totals</div>
         ${m.pagosUnitur ? line("Entregado por UNITUR", "+ " + fmt(m.pagosUnitur), "pos", m.pagosNota || "") : line("Sin pagos este mes", "–", "muted")}</div>
       ${m.enCurso ? `<div class="card wcard result pend"><div class="wtitle">Resultado parcial al ${m.hasta.slice(0, 5)}</div>
         <div class="res2"><div><div class="rl">Saldo en dólares</div><div class="bigv">${fmt(m.saldo)}</div><div class="h2sub">a favor de UNITUR</div></div>
-        <div><div class="rl">Saldo en botellas pendientes</div><div class="bigv">${fmt(m.botSaldo)}</div><div class="h2sub">equivale a <b>${botEq(m.botSaldo)} botellas</b> (÷ $ 2.250 promedio)</div></div></div>
+        <div><div class="rl">Saldo en botellas pendientes</div><div class="bigv">${fmt(m.botSaldo)}</div><div class="h2sub">equivale a <b>${botU(m)} botellas</b>${botL(m)}</div></div></div>
         <div class="restot">Total pendiente según la planilla: <b>${fmt(m.saldo + m.botSaldo)}</b></div>
         <span class="badge muted2">En curso</span></div>` : `<div class="card wcard result ${m.pendiente > 0 ? "pend" : "ok"}"><div class="wtitle">Resultado del mes</div>
         <div class="bigv">${fmt(Math.abs(m.saldo))}</div><div class="h2sub">${m.saldo >= 0 ? "a favor de UNITUR" : "a favor de Totals (se compensó con el mes siguiente)"}</div>
@@ -696,7 +702,7 @@ function xlsTotals() {
     { name: "Conciliación", title: "Acuerdo Totals — conciliación mes a mes", sub: "Saldo de cada mes a favor de UNITUR", kpis,
       columns: [{ h: "Mes", w: 18 }, { h: "TC", w: 9, t: "dec", sum: false }, { h: "USD 24.500 en $", w: 18, t: "money" }, { h: "Retiros socios", w: 18, t: "money" }, { h: "Excedente botellas", w: 18, t: "money" }, { h: "Crédito botellas sin usar", w: 20, t: "money", sum: false }, { h: "≈ Botellas sin usar", w: 14, t: "int", sum: false },
         { h: "Pagos UNITUR", w: 17, t: "money" }, { h: "Saldo del mes", w: 18, t: "money" }, { h: "Pendiente", w: 18, t: "money" }, { h: "Estado", w: 20 }], rows,
-      note: `Botellas equivalentes = crédito sin usar ÷ $ ${BOT_PROM.toLocaleString("es-AR")} (precio promedio). El total suma también el mes en curso. ` + NOTE_MANUAL },
+      note: `Botellas que quedan = botellas del crédito − botellas retiradas (desde noviembre 2026; en los meses anteriores, crédito sin usar ÷ $ 2.250). El total suma también el mes en curso. ` + NOTE_MANUAL },
     { name: "Pagos de Totals", title: "Pagos recibidos de Totals", columns: [{ h: "Fecha", w: 12, t: "date" }, { h: "Medio", w: 32 }, { h: "Importe", w: 18, t: "money" }], rows: pagos, note: NOTE_MANUAL },
     { name: "Botellas", title: "Botellas retiradas por mes", sub: "Primero consumen el crédito a precio de lista Totals; lo que excede se paga a costo industrial (en naranja)",
       columns: [{ h: "Artículo", w: 40 }, { h: "Tipo", w: 26 }, { h: "Botellas", w: 12, t: "int" }, { h: "Precio unitario", w: 16, t: "money", sum: false }, { h: "Importe", w: 18, t: "money" }], rows: brows },
