@@ -126,7 +126,7 @@
     if (bf) bf.onclick = function () {
       bf.disabled = true;
       App.api('carga.facturada', { numero: pl.numero, valor: !pl.facturada }).then(function () {
-        pl.facturada = !pl.facturada; App.datos.resumen = null; App.datos.cc = null; App.datos.cobranzas = null; App.LS.del('cache.' + App.user.usuario + '.planillas'); App.LS.del('cache.' + App.user.usuario + '.cc'); App.LS.del('cache.' + App.user.usuario + '.cobranzas');
+        pl.facturada = !pl.facturada; App.datos.resumen = null; App.datos.cc = null; App.datos.cobranzas = null; App.LS.del('cache.' + App.user.usuario + '.planillas'); App.LS.del('cache.' + App.user.usuario + '.cc'); App.LS.del('cache.' + App.user.usuario + '.cobranzas'); App.datos.ventas = null; App.LS.del('cache.' + App.user.usuario + '.ventas');
         App.toast(pl.facturada ? 'Planilla ' + pl.numero + ' marcada como facturada.' : 'Planilla ' + pl.numero + ' vuelve a pendiente.');
         detalle(main, pl);
       }).catch(function (e) { bf.disabled = false; App.toast(e.message, true); });

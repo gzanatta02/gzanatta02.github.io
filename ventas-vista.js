@@ -53,7 +53,7 @@
   function sello(t, d) {
     var p = document.createElement('p'); p.className = 'stamp';
     var f = d.actualizado ? new Date(d.actualizado) : null, cuando = f && !isNaN(f) ? f.toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' }) : '';
-    p.textContent = (d.fact ? 'Facturación de Tango al ' + d.fact.hasta + ', salón al ' + d.sal.hasta + '. ' : '') + (cuando ? 'Datos actualizados el ' + cuando + ' ' : 'Datos ') + '(los actualiza la tarea automática de cada noche).';
+    p.textContent = (d.fact ? (d.fact.planillas ? 'Facturación de distribución al ' + d.fact.hasta + ' (Tango hasta el ' + d.fact.hastaTango + ' + ' + d.fact.planillas + ' planillas de carga tildadas como facturadas)' : 'Facturación de Tango al ' + d.fact.hasta) + ', salón al ' + d.sal.hasta + '. ' : '') + (cuando ? 'Datos actualizados el ' + cuando + ' ' : 'Datos ') + '(los actualiza la tarea automática de cada noche).';
     t.view.appendChild(p);
   }
 

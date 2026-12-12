@@ -460,7 +460,7 @@
   };
 
   /* ---------- arranque ---------- */
-  App.VERSION = '1.9.3';
+  App.VERSION = '1.9.4';
   App.iniciar = function () {
     window.addEventListener('hashchange', function () { App.ir(); });
     window.addEventListener('online', function () { var o = $('#offline'); if (o) o.hidden = true; });
