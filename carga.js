@@ -333,6 +333,20 @@
       $('#ptot', main).textContent = App.plata(t);
     }
 
+    /* Vendedor automático: al elegir el primer cliente (o si todavía no hay vendedor) se pone el vendedor del maestro de clientes.
+     * Si después se agrega un cliente de otro vendedor, solo avisa (no cambia el vendedor de la planilla). */
+    function vendedorDe(x, i) {
+      var cod = String(x.vendedor == null ? '' : x.vendedor).trim(); if (!cod) return;
+      var v = bases.vendedores.filter(function (vv) { return String(vv.cod).trim() === cod || (+vv.cod && +vv.cod === +cod); })[0];
+      if (!v || !v.nombre) return;
+      var sel = $('#pvend', main);
+      if (!st.vendedor || i === 0) {
+        if (st.vendedor !== v.nombre) { st.vendedor = v.nombre; if (sel) sel.value = v.nombre; App.toast('Vendedor: ' + v.nombre + ' (del maestro de clientes).'); }
+      } else if (st.vendedor !== v.nombre) {
+        App.toast('Ojo: ' + (x.razon || x.cod) + ' es de ' + v.nombre + ' y la planilla está a nombre de ' + st.vendedor + '.');
+      }
+    }
+
     function conectarCliente(bl) {
       var i = +bl.dataset.i, c = st.clientes[i];
       var inp = $('.ccli', bl), dd = $('.ddl', bl), act = -1, res = [];
@@ -345,7 +359,7 @@
         dd.innerHTML = res.length ? res.map(function (x, k) { return '<div data-k="' + k + '"><b>' + esc(x.cod) + '</b> ' + esc(x.razon) + '<small>' + esc(x.localidad) + (x.fantasia && x.fantasia !== x.razon ? ' · ' + esc(x.fantasia) : '') + '</small></div>'; }).join('') : '<div class="muted">Sin resultados</div>';
         dd.hidden = false;
       };
-      var elegir = function (x) { c.cod = x.cod; c.razon = x.razon; c.localidad = x.localidad; dd.hidden = true; pintarClientes(); };
+      var elegir = function (x) { c.cod = x.cod; c.razon = x.razon; c.localidad = x.localidad; dd.hidden = true; vendedorDe(x, i); pintarClientes(); };
       inp.oninput = buscar;
       inp.onfocus = function () { if (inp.value && !c.cod) buscar(); };
       inp.onkeydown = function (e) {
