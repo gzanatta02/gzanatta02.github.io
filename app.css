@@ -621,3 +621,22 @@ body[data-sec=cuentas] #print{--accd:#1F5A66}
 }
 .mod.cuentas{background:linear-gradient(135deg,#E1F2F4,#fff 60%)} .mod.cuentas h3 i{background:#A9D8DE}
 .ph .acts{align-items:center}
+
+/* ---- Consultas ---- */
+.cq-log{display:flex;flex-direction:column;gap:10px;padding-bottom:12px}
+.cq-msg{max-width:min(720px,94%);padding:10px 14px;border-radius:16px;line-height:1.45;font-size:14px}
+.cq-msg p{margin:4px 0}
+.cq-msg.yo{align-self:flex-end;background:var(--acc,#5b2333);color:#fff;border-bottom-right-radius:4px}
+.cq-msg.bot{align-self:flex-start;background:var(--card,#fff);border:1px solid var(--line,#eee);border-bottom-left-radius:4px;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+.cq-t{border-collapse:collapse;width:100%;margin:6px 0;font-size:13px}
+.cq-t td,.cq-t th{padding:5px 6px;border-bottom:1px solid var(--line,#eee);text-align:left;vertical-align:top}
+.cq-t th{font-size:11px;text-transform:uppercase;color:var(--muted,#888);font-weight:600}
+.cq-t .num{text-align:right;white-space:nowrap}
+.cq-t.sm{font-size:12.5px}
+.cq-cli{cursor:pointer}.cq-cli:hover td{background:rgba(0,0,0,.03)}
+.cq-sub{margin-top:10px!important;font-weight:700;font-size:13px}
+.cq-ops{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.cq-acts{margin-top:8px;display:flex;gap:6px;flex-wrap:wrap}
+.cq-in{position:sticky;bottom:calc(var(--nav-h,0px) + 10px + var(--safe-b,0px));display:flex;gap:8px;background:var(--bg,#faf7f3);padding:8px 0;z-index:4}
+.cq-in input{flex:1;min-width:0;padding:12px 14px;border-radius:999px;border:1px solid var(--line,#ddd);font:inherit;font-size:15px;background:#fff}
+.cq-in .btn{border-radius:999px}

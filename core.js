@@ -62,6 +62,7 @@
     atras: '<path d="M15 5l-7 7 7 7"/>',
     llave: '<circle cx="8" cy="15" r="4"/><path d="M11 12 20 3M16 7l3 3"/>',
     lista: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
+    consultas: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-4.6A8 8 0 1 1 21 12z"/><path d="M9 10h.01M12 10h.01M15 10h.01"/>',
     ventas: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
     totals: '<path d="M7 7h11l-3-3M17 17H6l3 3"/>',
     cuentas: '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5"/><path d="M9 12h7M9 16h7"/>'
@@ -236,7 +237,8 @@
     { r: 'cuentas', t: 'Cuentas', i: 'cuentas', sec: 'cuentas', largo: 'Cuentas corrientes' },
     { r: 'gastos', t: 'Gastos', i: 'gastos', sec: 'gastos', largo: 'Gastos por socio y sociedad' },
     { r: 'carga', t: 'Carga', i: 'carga', sec: 'carga', largo: 'Planilla de carga' },
-    { r: 'totals', t: 'Totals', i: 'totals', sec: 'totals', largo: 'Acuerdo Totals' }
+    { r: 'totals', t: 'Totals', i: 'totals', sec: 'totals', largo: 'Acuerdo Totals' },
+    { r: 'consultas', t: 'Consultas', i: 'consultas' }
   ];
   var NAV_ADMIN = [
     { r: 'admin/usuarios', t: 'Usuarios', i: 'admin' },
@@ -258,6 +260,7 @@
     $('#app').innerHTML =
       '<header class="top"><div class="toprow"><a href="#/inicio" style="text-decoration:none;color:inherit;display:flex;align-items:center;gap:10px"><div class="logo">U</div></a>' +
       '<div class="ttl"><div class="brand">UNITUR</div><small id="subttl"></small></div>' +
+      '<a class="iconbtn" href="#/consultas" title="Consultas" aria-label="Consultas">' + App.icono('consultas') + '</a>' +
       '<button class="iconbtn" id="brefresh" title="Actualizar datos" aria-label="Actualizar datos">' + App.icono('refrescar') + '</button>' +
       '<button class="iconbtn" id="bsalir" title="Salir" aria-label="Salir">' + App.icono('salir') + '</button></div></header>' +
       '<div id="offline" class="offline" hidden>Sin conexión — se muestran los últimos datos guardados</div>' +
@@ -460,7 +463,7 @@
   };
 
   /* ---------- arranque ---------- */
-  App.VERSION = '1.9.8';
+  App.VERSION = '1.10.0';
   App.iniciar = function () {
     window.addEventListener('hashchange', function () { App.ir(); });
     window.addEventListener('online', function () { var o = $('#offline'); if (o) o.hidden = true; });
