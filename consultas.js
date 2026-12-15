@@ -223,15 +223,33 @@
     });
   }
 
-  function respPlanillas() {
+  function respPlanillas(q) {
     if (!App.puede('carga')) return Promise.resolve(no('Planilla de carga'));
     return traer('planillas').then(function (d) {
-      var p = d.planillas.filter(function (x) { return !x.facturada; }).sort(function (a, b) { return a.fecha < b.fecha ? -1 : 1; });
-      if (!p.length) return '<p>No hay planillas de carga pendientes de factura. ✅</p>';
-      return '<p>Planillas pendientes de factura: <b>' + p.length + '</b>.</p><table class="cq-t sm">' + p.map(function (x) {
-        var cls = (Array.isArray(x.clientes) ? x.clientes : Object.keys(x.clientes || {}).map(function (k) { return x.clientes[k]; })).map(function (c) { return c.razon || c.cod || ''; }).filter(Boolean);
-        return '<tr><td><a href="#/carga/ver/' + encodeURIComponent(x.numero) + '">N° ' + esc(x.numero) + '</a></td><td>' + fecha(x.fecha) + '</td><td>' + esc(cls.map(App.titulo).join(', ')) + '</td></tr>';
-      }).join('') + '</table><div class="cq-acts">' + link('#/carga/pendientes', 'Ver pendientes') + '</div>';
+      var t = App.norm(q || ''), pp = periodo(q);
+      var p = d.planillas.filter(function (x) { return !x.facturada && dentro(x.fecha, pp); }).sort(function (a, b) { return a.fecha < b.fecha ? -1 : 1; });
+      if (!p.length) return '<p>No hay planillas de carga pendientes de factura' + (pp ? ' de ' + esc(pp.label) : '') + '. ✅</p>';
+      var clis = function (x) { return Array.isArray(x.clientes) ? x.clientes : Object.keys(x.clientes || {}).map(function (k) { return x.clientes[k]; }); };
+      var tot = { cajas: 0, unid: 0 }, prods = {};
+      var filas = p.map(function (x) {
+        var cj = 0, un = 0;
+        clis(x).forEach(function (c) { (c.items || []).forEach(function (it) {
+          cj += it.cajas || 0; un += it.unidades || 0;
+          var k = it.nombre || it.cod, pr = prods[k] = prods[k] || { cajas: 0, unid: 0 }; pr.cajas += it.cajas || 0; pr.unid += it.unidades || 0;
+        }); });
+        tot.cajas += cj; tot.unid += un;
+        var nombres = clis(x).map(function (c) { return App.titulo(c.razon || c.cod || ''); }).filter(Boolean).join(', ');
+        return '<tr><td><a href="#/carga/ver/' + encodeURIComponent(x.numero) + '">N° ' + esc(x.numero) + '</a><br><span class="muted">' + fecha(x.fecha) + '</span></td><td>' + esc(nombres) + '</td><td class="num">' + n0(cj) + '</td><td class="num">' + n0(un) + '</td></tr>';
+      });
+      var html = '<p>Planillas pendientes de factura' + (pp ? ' de ' + esc(pp.label) : '') + ': <b>' + p.length + '</b> · <b>' + n0(tot.cajas) + ' cajas</b> · <b>' + n0(tot.unid) + ' unidades</b>.</p>' +
+        '<table class="cq-t sm"><tr><th>Planilla</th><th>Clientes</th><th class="num">Cajas</th><th class="num">Unidades</th></tr>' + filas.join('') +
+        '<tr><td colspan="2"><b>Total</b></td><td class="num"><b>' + n0(tot.cajas) + '</b></td><td class="num"><b>' + n0(tot.unid) + '</b></td></tr></table>';
+      var lp = Object.keys(prods).sort(function (a, b) { return prods[b].unid - prods[a].unid; });
+      var todos = /unidad|botella|producto|articulo|detalle/.test(t);
+      html += '<p class="cq-sub">Por producto</p><table class="cq-t sm"><tr><th>Producto</th><th class="num">Cajas</th><th class="num">Unidades</th></tr>' +
+        (todos ? lp : lp.slice(0, 8)).map(function (k) { return '<tr><td>' + esc(App.titulo(k)) + '</td><td class="num">' + n0(prods[k].cajas) + '</td><td class="num">' + n0(prods[k].unid) + '</td></tr>'; }).join('') + '</table>' +
+        (!todos && lp.length > 8 ? '<p class="muted">… y ' + (lp.length - 8) + ' productos más (preguntá «unidades pendientes por producto» para verlos todos).</p>' : '');
+      return html + '<div class="cq-acts">' + link('#/carga/pendientes', 'Ver pendientes') + '</div>';
     });
   }
 
@@ -243,7 +261,7 @@
     if (App.puede('ventas')) ej.push(['Ventas de este mes', 'ventas de este mes'], ['Ventas de noviembre', 'ventas de noviembre']);
     if (App.puede('gastos')) ej.push(['Gastos del mes pasado', 'gastos del mes pasado']);
     if (App.puede('cuentas')) ej.push(['Recibos a revisar', 'recibos en revision']);
-    if (App.puede('carga')) ej.push(['Planillas sin facturar', 'planillas pendientes']);
+    if (App.puede('carga')) ej.push(['Planillas sin facturar', 'planillas pendientes'], ['Unidades pendientes', 'cuantas unidades hay pendientes en las planillas de carga']);
     return opciones('Preguntame con palabras simples. Por ejemplo:', ej);
   }
 
@@ -251,9 +269,9 @@
   function responder(q) {
     var t = App.norm(q);
     if (!t.trim() || /^(ayuda|help|\?|que (podes|puedo|sabes)|hola|buen(os|as))/.test(t.trim())) return Promise.resolve(ayuda());
+    if (!/totals|acuerdo/.test(t) && /planilla|sin factur|por factur|a factur|pendientes? de factur|(unidades|botellas|cajas)( que)?( hay)? (pendiente|sin |por |a )|pendientes? de (cargar|despach|entreg)|sin despach/.test(t)) return respPlanillas(q);
     if (/totals|acuerdo|botella/.test(t)) return respTotals(q);
     if (/recibo/.test(t)) return respRecibos();
-    if (/planilla|sin factur|pendientes? de factur/.test(t)) return respPlanillas();
     if (/cheque|echeq/.test(t)) return respCheques(q);
     if (/\bcajas?\b|efectivo|mercado ?pago|\bmp\b|bbva|\bbancos?\b|disponible|cuanta plata hay|cuanto hay/.test(t)) return respCajas(q);
     if (/gasto|retiro/.test(t)) return respGastos(q);
