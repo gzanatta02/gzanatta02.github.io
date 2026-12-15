@@ -86,7 +86,7 @@
       var c = calcPlanilla(pl);
       var nombres = pl.clientes.map(function (x) { return x.razon || x.cod; }).join(', ');
       return '<a class="row click ' + (pl.facturada ? '' : 'old') + '" style="text-decoration:none;color:inherit" href="#/carga/ver/' + encodeURIComponent(pl.numero) + '"><div class="t">N° ' + esc(pl.numero) + ' · ' + esc(nombres) + '</div><div class="a">' + App.plata(c.total) + '</div>' +
-        '<div class="m"><span class="tag ' + (pl.facturada ? 'ok' : 'w') + '">' + (pl.facturada ? 'Facturada' : 'Pendiente') + '</span>' + sello(pl, d) + '<span>' + App.fecha(pl.fecha) + '</span><span>' + esc(pl.vendedor || 'Sin vendedor') + '</span>' + (pl.transporte ? '<span>' + esc(pl.transporte) + '</span>' : '') + '<span>' + App.entero(c.cajas) + ' cajas</span></div></a>';
+        '<div class="m"><span class="tag ' + (pl.facturada ? 'ok' : 'w') + '">' + (pl.facturada ? 'Facturada' : 'Pendiente') + '</span>' + sello(pl, d) + '<span>' + App.fecha(pl.fecha) + '</span>' + (pl.facturada && pl.fechaFact && pl.fechaFact !== pl.fecha ? '<span>Fact. ' + App.fecha(pl.fechaFact) + '</span>' : '') + '<span>' + esc(pl.vendedor || 'Sin vendedor') + '</span>' + (pl.transporte ? '<span>' + esc(pl.transporte) + '</span>' : '') + '<span>' + App.entero(c.cajas) + ' cajas</span></div></a>';
     }).join('') + '</div>';
     main.innerHTML = html;
     App.$$('#pfil .chip', main).forEach(function (b) { b.onclick = function () { filtro = b.dataset.f; listado(main, d); }; });
@@ -95,9 +95,9 @@
   /* ---------- detalle ---------- */
   function detalle(main, pl, bases) {
     var c = calcPlanilla(pl), ed = App.edita('carga');
-    var html = '<div class="ph"><div><h1>Planilla N° ' + esc(pl.numero) + ' <span class="tag ' + (pl.facturada ? 'ok' : 'w') + '" style="font-size:12px">' + (pl.facturada ? 'Facturada' : 'Pendiente de factura') + '</span>' + sello(pl, App.datos.planillas) + '</h1><div class="sub">' + App.fecha(pl.fecha) + ' · ' + esc(pl.vendedor || 'Sin vendedor') + ' · ' + esc(pl.transporte || 'Sin transporte') + '</div></div>' +
+    var html = '<div class="ph"><div><h1>Planilla N° ' + esc(pl.numero) + ' <span class="tag ' + (pl.facturada ? 'ok' : 'w') + '" style="font-size:12px">' + (pl.facturada ? 'Facturada' : 'Pendiente de factura') + '</span>' + sello(pl, App.datos.planillas) + '</h1><div class="sub">' + App.fecha(pl.fecha) + ' · ' + esc(pl.vendedor || 'Sin vendedor') + ' · ' + esc(pl.transporte || 'Sin transporte') + (pl.facturada && pl.fechaFact ? ' · <b>Facturada el ' + App.fecha(pl.fechaFact) + '</b>' : '') + '</div></div>' +
       '<div class="acts noprint"><a class="btn ghost sm" href="#/carga">' + App.icono('atras') + 'Volver</a><button class="btn sec sm" id="ppdf">' + App.icono('imprimir') + 'PDF con precios</button><button class="btn sec sm" id="ppdfs">PDF sin precios</button>' +
-      (ed ? '<button class="btn sm ' + (pl.facturada ? 'sec' : '') + '" id="pfact">' + (pl.facturada ? 'Marcar pendiente' : '✓ Marcar facturada') + '</button><a class="btn sec sm" href="#/carga/editar/' + encodeURIComponent(pl.numero) + '">' + App.icono('lapiz') + 'Editar</a><button class="btn danger sm" id="pborrar">' + App.icono('tacho') + 'Borrar</button>' : '') + '</div></div>' +
+      (ed ? '<button class="btn sm ' + (pl.facturada ? 'sec' : '') + '" id="pfact">' + (pl.facturada ? 'Marcar pendiente' : '✓ Marcar facturada') + '</button>' + (pl.facturada ? '<button class="btn sec sm" id="pffecha">Cambiar fecha de factura</button>' : '') + '<a class="btn sec sm" href="#/carga/editar/' + encodeURIComponent(pl.numero) + '">' + App.icono('lapiz') + 'Editar</a><button class="btn danger sm" id="pborrar">' + App.icono('tacho') + 'Borrar</button>' : '') + '</div></div>' +
       '<div class="kpis"><div class="kpi"><div class="l">Monto total de mercadería</div><div class="v">' + App.plata(c.total) + '</div></div><div class="kpi"><div class="l">Cajas</div><div class="v">' + App.entero(c.cajas) + '</div>' + (c.paletas ? '<div class="s">' + c.paletas.toLocaleString('es-AR', { maximumFractionDigits: 2 }) + ' paletas</div>' : '') + '</div><div class="kpi"><div class="l">Clientes</div><div class="v">' + pl.clientes.length + '</div></div></div>' +
       '<section><h2>Resumen detallado por cliente</h2>';
     pl.clientes.forEach(function (cl) {
@@ -123,14 +123,44 @@
     App.$$('[data-pdfc]', main).forEach(function (b) { b.onclick = function () { pdfPlanilla(pl, pl.clientes.filter(function (c) { return c.nro === b.dataset.pdfc; }), bases, true); }; });
     App.$$('[data-pdfs]', main).forEach(function (b) { b.onclick = function () { pdfPlanilla(pl, pl.clientes.filter(function (c) { return c.nro === b.dataset.pdfs; }), bases, false); }; });
     var bf = $('#pfact', main);
-    if (bf) bf.onclick = function () {
-      bf.disabled = true;
-      App.api('carga.facturada', { numero: pl.numero, valor: !pl.facturada }).then(function () {
-        pl.facturada = !pl.facturada; App.datos.resumen = null; App.datos.cc = null; App.datos.cobranzas = null; App.LS.del('cache.' + App.user.usuario + '.planillas'); App.LS.del('cache.' + App.user.usuario + '.cc'); App.LS.del('cache.' + App.user.usuario + '.cobranzas'); App.datos.ventas = null; App.LS.del('cache.' + App.user.usuario + '.ventas');
-        App.toast(pl.facturada ? 'Planilla ' + pl.numero + ' marcada como facturada.' : 'Planilla ' + pl.numero + ' vuelve a pendiente.');
+    var marcar = function (valor, fecha, boton) {
+      if (boton) boton.disabled = true;
+      return App.api('carga.facturada', { numero: pl.numero, valor: valor, fecha: fecha || '' }).then(function () {
+        var cambio = pl.facturada === valor;
+        pl.facturada = valor; pl.fechaFact = valor ? (fecha || pl.fecha) : ''; App.datos.resumen = null; App.datos.cc = null; App.datos.cobranzas = null; App.LS.del('cache.' + App.user.usuario + '.planillas'); App.LS.del('cache.' + App.user.usuario + '.cc'); App.LS.del('cache.' + App.user.usuario + '.cobranzas'); App.datos.ventas = null; App.LS.del('cache.' + App.user.usuario + '.ventas');
+        App.toast(!valor ? 'Planilla ' + pl.numero + ' vuelve a pendiente.' : cambio ? 'Fecha de factura: ' + App.fecha(pl.fechaFact) + '.' : 'Planilla ' + pl.numero + ' marcada como facturada el ' + App.fecha(pl.fechaFact) + '.');
         detalle(main, pl);
-      }).catch(function (e) { bf.disabled = false; App.toast(e.message, true); });
+      }).catch(function (e) { if (boton) boton.disabled = false; App.toast(e.message, true); throw e; });
     };
+    /* Paso extra al facturar: con qué fecha entra a la cuenta corriente y a Ventas (puede ser el día que sale, no el de la planilla). */
+    var pedirFecha = function (titulo, textoOk) {
+      var hoy = App.hoyISO(), ini = pl.fechaFact || (hoy >= pl.fecha ? hoy : pl.fecha);
+      App.modal({
+        titulo: titulo,
+        cuerpo: '<p class="gray" style="margin-top:0">¿Con qué fecha va a la cuenta corriente? Es la fecha del cargo al cliente y la que se usa en Ventas › Distribución.</p>' +
+          '<label class="fld"><span>Fecha de factura</span><input type="date" id="ffecha" value="' + ini + '"></label>' +
+          '<div class="chips" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"><button type="button" class="btn ghost sm" data-ff="' + hoy + '">Hoy (' + App.fecha(hoy) + ')</button>' +
+          (pl.fecha !== hoy ? '<button type="button" class="btn ghost sm" data-ff="' + pl.fecha + '">Fecha de la planilla (' + App.fecha(pl.fecha) + ')</button>' : '') + '</div>' +
+          '<p class="gray" id="ffaviso" style="font-size:12px;margin-bottom:0"></p>',
+        botones: [{ texto: 'Cancelar', clase: 'ghost' }, { texto: textoOk, accion: function (cerrar, m, bt) {
+          var f = m.querySelector('#ffecha').value;
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(f)) { App.toast('Elegí una fecha.', true); return; }
+          marcar(true, f, bt).then(cerrar, function () {});
+        } }],
+        alAbrir: function (m) {
+          var inp = m.querySelector('#ffecha'), av = m.querySelector('#ffaviso');
+          var aviso = function () { av.textContent = inp.value && inp.value < pl.fecha ? 'Ojo: es anterior a la fecha de la planilla (' + App.fecha(pl.fecha) + ').' : ''; };
+          App.$$('[data-ff]', m).forEach(function (b) { b.onclick = function () { inp.value = b.dataset.ff; aviso(); }; });
+          inp.oninput = aviso; aviso();
+        }
+      });
+    };
+    if (bf) bf.onclick = function () {
+      if (pl.facturada) marcar(false, '', bf).catch(function () {});
+      else pedirFecha('Marcar planilla N° ' + pl.numero + ' como facturada', '✓ Marcar facturada');
+    };
+    var bff = $('#pffecha', main);
+    if (bff) bff.onclick = function () { pedirFecha('Fecha de factura · planilla N° ' + pl.numero, 'Guardar fecha'); };
     var bb = $('#pborrar', main);
     if (bb) bb.onclick = function () {
       App.confirmar('Borrar planilla', '¿Borrar la planilla N° ' + esc(pl.numero) + ' con sus ' + pl.clientes.length + ' clientes? No se puede deshacer.', 'Borrar', 'danger').then(function (si) {
