@@ -174,8 +174,11 @@
   function pdfPlanilla(pl, clientes, bases, precios) {
     var cli = {}; bases.clientes.forEach(function (c) { cli[c.cod.toUpperCase()] = c; });
     var tra = bases.transportes.filter(function (t) { return t.nombre === pl.transporte; })[0] || {};
+    var palDe = function (c) { return c.items.reduce(function (a, it) { return a + (it.cpp ? (Number(it.cajas) || 0) / it.cpp : 0); }, 0); };
+    var fmtPal = function (n) { return n ? n.toLocaleString('es-AR', { maximumFractionDigits: 2 }) : ''; };
+    var palTot = pl.clientes.length > 1 ? pl.clientes.reduce(function (a, c) { return a + palDe(c); }, 0) : 0;
     var html = clientes.map(function (c, i) {
-      var b = cli[String(c.cod).toUpperCase()] || {}, x = calcCliente(c);
+      var b = cli[String(c.cod).toUpperCase()] || {}, x = calcCliente(c), pal = palDe(c);
       var kv = function (rows) { return rows.filter(function (r) { return r[1]; }).map(function (r) { return '<span>' + esc(r[0]) + '</span><b>' + esc(r[1]) + '</b>'; }).join(''); };
       var filas = c.items.map(function (it) {
         var neto = it.siniva ? it.precio / 1.21 : it.precio;
@@ -186,7 +189,7 @@
       var tot = precios ? ['', 'Total', App.entero(x.cajas), App.entero(c.items.reduce(function (a, it) { return a + it.unidades; }, 0)), '', App.plata(x.subtotal)] : ['', 'Total', App.entero(x.cajas), App.entero(c.items.reduce(function (a, it) { return a + it.unidades; }, 0))];
       return '<div class="pc-doc' + (i ? ' pr-break' : '') + '"><div class="pc-top"><div><h1>Planilla de carga</h1><div>UNITUR · resumen detallado del cliente</div></div><div class="pc-n">PC ' + esc(pl.numero) + '-' + esc(c.nro) + '<small>' + App.fecha(pl.fecha) + '</small></div></div>' +
         '<div class="pc-grid"><div class="pc-box"><h3>Cliente</h3><div class="pc-big">' + esc(c.razon || b.razon || c.cod) + '</div><div class="pc-kv">' + kv([['Código', c.cod], ['Nombre comercial', b.fantasia !== b.razon ? b.fantasia : ''], ['Domicilio', b.domicilio], ['Localidad', c.localidad || b.localidad], ['CUIT', b.cuit], ['Teléfono', b.telefono]]) + '</div></div>' +
-        '<div class="pc-box"><h3>Despacho</h3><div class="pc-kv">' + kv([['N° de pedido', c.pedido || '—'], ['Orden de compra', c.oc], ['Fecha', App.fecha(pl.fecha)], ['Vendedor', pl.vendedor], ['Transporte', pl.transporte], ['Chofer', tra.chofer], ['Tractor / Semi', [tra.tractor, tra.semi].filter(Boolean).join(' / ')]]) + '</div></div></div>' +
+        '<div class="pc-box"><h3>Despacho</h3><div class="pc-kv">' + kv([['N° de pedido', c.pedido || '—'], ['Orden de compra', c.oc], ['Fecha', App.fecha(pl.fecha)], ['Vendedor', pl.vendedor], ['Transporte', pl.transporte], ['Chofer', tra.chofer], ['Tractor / Semi', [tra.tractor, tra.semi].filter(Boolean).join(' / ')], ['Pallets', fmtPal(pal)], ['Pallets de toda la planilla', palTot && Math.abs(palTot - pal) > 0.001 ? fmtPal(palTot) : '']]) + '</div></div></div>' +
         App.tablaPrint(cols, filas.concat([tot]), filas.map(function () { return ''; }).concat(['sub'])) +
         (precios ? '<div class="pc-tot"><div><span>Subtotal</span><b>' + App.plata(x.subtotal) + '</b></div><div><span>IVA 21 %</span><b>' + App.plata(x.iva) + '</b></div><div><span>Percepción IVA</span><b>' + App.plata(c.percIva) + '</b></div><div><span>Percepción IIBB</span><b>' + App.plata(c.percIibb) + '</b></div><div class="g"><span>Total</span><b>' + App.plata(x.total) + '</b></div></div>' : '') +
         '</div>';
