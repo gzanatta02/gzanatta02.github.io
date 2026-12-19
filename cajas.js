@@ -148,6 +148,34 @@
   function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
   function diaAntes(s) { var p = s.split('-'); return iso(new Date(+p[0], +p[1] - 1, +p[2] - 1)); }
 
+/* Lo que debe Totals (Acuerdo Totals), para sumar al resumen de cajas.
+   * Dólares: meses cerrados con saldo pendiente + el mes en curso, pasados a pesos al dólar BNA billete venta de hoy.
+   * Botellas: las que quedan por retirar del mes en curso (crédito − retiradas) × $ 2.250 (precio del crédito: 30.000 botellas = $ 67.500.000). */
+  function deudaTotals(T) {
+    if (!T || !T.meses || !T.meses.length) return null;
+    var ms = T.meses, cur = ms.filter(function (m) { return m.enCurso; })[0] || null, h = T.tcHist || [], ult = h[h.length - 1] || {};
+    var info = (cur && cur.tcInfo) || {}, tc = Number(info.bna) || Number(cur && cur.tcPlanilla) || Number(ult.tc || ult[1]) || Number(cur && cur.tc) || 0;
+    var tcFecha = info.fecha || (cur && cur.hasta) || '';
+    if (!tc) return null;
+    var PB = 2250, filas = [], usdTot = 0, pesos = 0;
+    ms.forEach(function (m) {
+      if (m.enCurso || !(m.pendiente > 0.5) || !m.tc) return;
+      var u = m.pendiente / m.tc; usdTot += u; pesos += u * tc;
+      filas.push({ l: m.label + ' ' + m.anio + ' · dólares', s: 'US$ ' + Math.round(u).toLocaleString('es-AR') + ' pendientes (al TC del mes $ ' + m.tc.toLocaleString('es-AR') + ')', v: u * tc });
+    });
+    if (cur) {
+      if (cur.saldo > 0.5 && cur.tc) { var u2 = cur.saldo / cur.tc; usdTot += u2; pesos += u2 * tc;
+        filas.push({ l: cur.label + ' ' + cur.anio + ' (en curso) · dólares', s: 'US$ ' + Math.round(u2).toLocaleString('es-AR') + ' (dólares del mes menos retiros de los socios)', v: u2 * tc }); }
+      if (cur.botSaldo > 0.5) {
+        var n = cur.aEntregar && cur.retiradas && cur.aEntregar > cur.retiradas ? Math.round(cur.aEntregar - cur.retiradas) : Math.round(cur.botSaldo / PB);
+        pesos += n * PB;
+        filas.push({ l: cur.label + ' ' + cur.anio + ' (en curso) · botellas por retirar', s: n.toLocaleString('es-AR') + ' botellas × $ ' + PB.toLocaleString('es-AR'), v: n * PB });
+      }
+    }
+    if (!filas.length) return null;
+    return { filas: filas, usd: usdTot, total: pesos, tc: tc, tcFecha: tcFecha };
+  }
+
   function resumen(d) {
     var filas = [], tot = 0;
     listaGrupos(d).forEach(function (g) {
@@ -166,6 +194,18 @@
     if (d.cobrar) {
       filas.push('<tr><td>' + (App.puede('cobranzas') ? '<button class="vlink" id="ccob">Cuentas a cobrar</button>' : 'Cuentas a cobrar') + '<span class="code">Lo que está a cobrar en la calle · ' + d.cobrar.n + ' comprobantes</span></td><td class="r strong">' + App.plata(d.cobrar.total) + '</td></tr>');
       filas.push('<tr class="tot grand"><td>TOTAL CON CUENTAS A COBRAR</td><td class="r">' + App.plata(tot + d.cobrar.total) + '</td></tr>');
+    }
+    // Lo que debe Totals (si el usuario ve el Acuerdo Totals)
+    if (App.puede('totals')) {
+      var TD = App.datos.totals ? deudaTotals(App.datos.totals.tot) : null;
+      if (!App.datos.totals && !st.pidioTot) { st.pidioTot = true; App.api('totals').then(function (r) { App.datos.totals = r.datos; if (location.hash.indexOf('#/cajas') === 0 && st.grupo === '__ALL__') cuerpo(App.$('#main') || document.querySelector('main'), d); }).catch(function () {}); }
+      if (TD) {
+        var base = tot + (d.cobrar ? d.cobrar.total : 0);
+        filas.push('<tr class="sechead"><td colspan="2">ACUERDO TOTALS · lo que debe Totals <span class="code">Dólares al BNA billete venta $ ' + TD.tc.toLocaleString('es-AR') + (TD.tcFecha ? ' (' + esc(TD.tcFecha) + ')' : '') + ' · botellas a $ 2.250</span></td></tr>');
+        TD.filas.forEach(function (f) { filas.push('<tr><td>' + esc(f.l) + '<span class="code">' + esc(f.s) + '</span></td><td class="r strong">' + App.plata(f.v) + '</td></tr>'); });
+        filas.push('<tr class="tot"><td>SUBTOTAL ACUERDO TOTALS<span class="code">US$ ' + Math.round(TD.usd).toLocaleString('es-AR') + ' + botellas</span></td><td class="r">' + App.plata(TD.total) + '</td></tr>');
+        filas.push('<tr class="tot grand"><td>TOTAL GENERAL (cajas + cuentas a cobrar + Totals)</td><td class="r">' + App.plata(base + TD.total) + '</td></tr>');
+      }
     }
     var multi = listaGrupos(d).some(function (g) { return cuentasDe(g.k, d).length > 1; });
     return '<section class="sec"><h2>Resumen de cajas</h2><div class="h2sub">Saldo actual de cada caja. Tocá una caja para ver su detalle.</div>' +
@@ -341,6 +381,12 @@
       if (d.cobrar) {
         filas.push(['Cuentas a cobrar<br><small>' + d.cobrar.n + ' comprobantes pendientes</small>', '', '', '', '<b>' + App.plata(d.cobrar.total) + '</b>']); cls.push('');
         filas.push(['TOTAL CON CUENTAS A COBRAR', '', '', '', App.plata(tot + d.cobrar.total)]); cls.push('grand');
+      }
+      var TDp = App.puede('totals') && App.datos.totals ? deudaTotals(App.datos.totals.tot) : null;
+      if (TDp) {
+        TDp.filas.forEach(function (f) { filas.push(['Acuerdo Totals · ' + esc(f.l) + '<br><small>' + esc(f.s) + '</small>', '', '', '', '<b>' + App.plata(f.v) + '</b>']); cls.push(''); });
+        filas.push(['SUBTOTAL ACUERDO TOTALS<br><small>dólares al BNA venta $ ' + TDp.tc.toLocaleString('es-AR') + ' · botellas a $ 2.250</small>', '', '', '', App.plata(TDp.total)]); cls.push('tot');
+        filas.push(['TOTAL GENERAL (cajas + cuentas a cobrar + Totals)', '', '', '', App.plata(tot + (d.cobrar ? d.cobrar.total : 0) + TDp.total)]); cls.push('grand');
       }
       html += App.prSec('Resumen de cajas', 'Saldo actual y movimientos ' + r.s) + App.tablaPrint([{ t: 'Caja' }, { t: 'Saldo inicial', r: 1 }, { t: 'Ingresos', r: 1 }, { t: 'Egresos', r: 1 }, { t: 'Saldo actual', r: 1 }], filas, cls);
       cs.forEach(function (c) {

@@ -640,3 +640,5 @@ body[data-sec=cuentas] #print{--accd:#1F5A66}
 .cq-in{position:sticky;bottom:calc(var(--nav-h,0px) + 10px + var(--safe-b,0px));display:flex;gap:8px;background:var(--bg,#faf7f3);padding:8px 0;z-index:4}
 .cq-in input{flex:1;min-width:0;padding:12px 14px;border-radius:999px;border:1px solid var(--line,#ddd);font:inherit;font-size:15px;background:#fff}
 .cq-in .btn{border-radius:999px}
+.tbl.sum tr.sechead td{background:#f4ede6;font-weight:700;font-size:12.5px;letter-spacing:.03em;color:#5b2333;padding-top:12px}
+.tbl.sum tr.sechead td .code{display:block;font-weight:400;letter-spacing:0;color:#8a7f82;text-transform:none}
