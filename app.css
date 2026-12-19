@@ -642,3 +642,5 @@ body[data-sec=cuentas] #print{--accd:#1F5A66}
 .cq-in .btn{border-radius:999px}
 .tbl.sum tr.sechead td{background:#f4ede6;font-weight:700;font-size:12.5px;letter-spacing:.03em;color:#5b2333;padding-top:12px}
 .tbl.sum tr.sechead td .code{display:block;font-weight:400;letter-spacing:0;color:#8a7f82;text-transform:none}
+
+.tbl.sum td .code.pnota{color:#9aa0a6;font-size:.78em;opacity:.85}

@@ -85,6 +85,13 @@
   /* Lista de Totals «Px de venta por caja» ÷ unidades por caja (PX_VENTA.pdf, 19/12/2026), por código de producto de la planilla de carga.
    * Se usa si los datos de Totals todavía no traen la lista (la arma el generador). Productos sin precio: $ 2.250. */
   var LISTA_TOTALS = {"155":1550.0,"156":1550.0,"157":1550.0,"180":1866.67,"184":2200.0,"186":2200.0,"191":1630.0,"192":1630.0,"193":1630.0,"194":1630.0,"195":1630.0,"196":1630.0,"198":2100.0,"199":2700.0,"200":1750.0,"201":1630.0,"202":2371.67,"203":1800.0,"204":1800.0,"205":1800.0,"207":1800.0,"208":10800.0,"228":1630.0,"229":1630.0,"230":4000.0,"231":4000.0,"232":1866.67,"233":1550.0,"234":2200.0,"235":1866.67,"237":4900.0,"450":2200.0,"451":2200.0,"452":1800.0,"453":1800.0,"454":1550.0,"455":1800.0,"456":1800.0,"460":3000.0,"461":3000.0,"462":3000.0};
+  // Unidades e importe (a lista Totals) de las planillas de carga sin marcar como facturadas
+  App.pendTotals = function (pl, prev) {
+    prev = prev || {}; var precios = prev.precios || LISTA_TOTALS, u = 0, cj = 0, imp = 0;
+    var ps = (pl && pl.planillas || []).filter(function (x) { return !x.facturada; });
+    ps.forEach(function (x) { (x.clientes || []).forEach(function (c) { (c.items || []).forEach(function (it) { var n = Number(it.unidades) || 0; u += n; cj += Number(it.cajas) || 0; imp += n * (precios[String(it.cod)] || 2250); }); }); });
+    return { unid: u, cajas: cj, n: ps.length, url: '#/carga/pendientes', al: App.fecha(App.hoyISO()), listaNombre: prev.listaNombre || 'lista Totals (Px de venta por caja)', precios: precios, importe: Math.round(imp * 100) / 100 };
+  };
   App.ruta('totals', function (main, params, forzar) {
     App.cargar('totals', 'totals', function (d, guardado, err) {
       if (!d) return App.errorEn(main, err);
