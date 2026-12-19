@@ -3,7 +3,7 @@
   'use strict';
   var esperar = App.demorar(function (f) { f(); }, 250);
   var esc = App.esc, $ = App.$;
-  var st = { grupo: '__ALL__', sub: '__ALL__', per: 'mes', desde: '', hasta: '', q: '', n: 40, desglose: false };
+  var st = { chTab: 'cart', chFil: 'todos', grupo: '__ALL__', sub: '__ALL__', per: 'mes', desde: '', hasta: '', q: '', n: 40, desglose: false };
   var GRUPOS = [
     { k: 'EFECTIVO', l: 'Efectivo', es: function (h) { return h === 'EFECTIVO'; } },
     { k: 'EFECTIVO TURISMO', l: 'Efectivo Turismo', es: function (h) { return h === 'EFECTIVO TURISMO'; } },
@@ -108,13 +108,13 @@
     var qi = $('#cq', main);
     qi.oninput = function () { st.q = qi.value; st.n = 40; esperar(function () { cuerpo(main, d); }); };
     $('#cpdf', main).onclick = function () { esCh ? pdfCheques(cheq(d), d.bcra || {}) : pdfCajas(d); };
-    $('#cxls', main).onclick = function () { esCh ? excelCheques(cheq(d), d.bcra || {}) : excelCajas(d); };
+    $('#cxls', main).onclick = function () { esCh ? (st.chTab === 'hist' && d.chequesHist ? excelHistorial(d) : excelCheques(cheq(d), d.bcra || {})) : excelCajas(d); };
     cuerpo(main, d);
   }
 
   function cuerpo(main, d) {
     var el = $('#cbody', main);
-    if (st.grupo === '__cheques') return pintarCheques(el, cheq(d), d.bcra || {});
+    if (st.grupo === '__cheques') return st.chTab === 'hist' && d.chequesHist ? pintarHistorial(el, d, main) : pintarCheques(el, cheq(d), d.bcra || {}, d, main);
     var todas = st.grupo === '__ALL__', r = rangoPer(), html = '';
     var cs = todas ? (d.cajas || []).filter(function (c) { return grupoDe(c.hoja) !== 'MP EN VIVO'; }) : cuentasDe(st.grupo, d);
     var vis = !todas && st.sub !== '__ALL__' ? cs.filter(function (c) { return c.hoja === st.sub; }) : cs;
@@ -304,13 +304,14 @@
     return '<span class="tag ' + cls + '">BCRA: ' + esc(b.situacion || '—') + (b.rechazos && b.rechazos.length ? ' · ' + b.rechazos.length + ' rechazo' + (b.rechazos.length > 1 ? 's' : '') : '') + '</span>';
   }
 
-  function pintarCheques(el, cheques, bcra) {
+  function pintarCheques(el, cheques, bcra, d, main) {
     var l = cheques.slice().sort(function (a, b) { return (a.depositar || a.fecha).localeCompare(b.depositar || b.fecha); });
     var sum = function (f) { return l.filter(f).reduce(function (a, c) { return a + c.importe; }, 0); };
     var cnt = function (f) { return l.filter(f).length; };
     var esE = function (k) { return function (c) { return estadoCheque(c)[0] === k; }; };
     var revisar = l.filter(function (c) { var b = bcraDe(c, bcra); return b && (/revisar/i.test(b.estado) || (parseInt(b.situacion, 10) || 0) >= 2); });
-    var html = '<div class="kpis"><div class="kpi"><div class="l">Total en cartera</div><div class="v">' + App.plata(sum(function () { return true; })) + '</div><div class="s">' + l.length + ' cheques</div></div>' +
+    var dep = d && d.chequesHist && App.edita('cajas') && (d.destinosCheque || []).length;
+    var html = tabsCheques(d) + '<div class="kpis"><div class="kpi"><div class="l">Total en cartera</div><div class="v">' + App.plata(sum(function () { return true; })) + '</div><div class="s">' + l.length + ' cheques</div></div>' +
       '<div class="kpi g"><div class="l">Para depositar</div><div class="v">' + App.plata(sum(esE('ok'))) + '</div><div class="s">' + cnt(esE('ok')) + ' cheques</div></div>' +
       '<div class="kpi w"><div class="l">Urgentes (7 días o menos)</div><div class="v">' + App.plata(sum(esE('urg')) + sum(esE('venc'))) + '</div><div class="s">' + (cnt(esE('urg')) + cnt(esE('venc'))) + ' cheques</div></div>' +
       '<div class="kpi"><div class="l">Diferidos</div><div class="v">' + App.plata(sum(esE('dif'))) + '</div><div class="s">' + cnt(esE('dif')) + ' cheques</div></div></div>';
@@ -319,10 +320,82 @@
     else html += '<div class="card list">' + l.map(function (c, i) {
       var e = estadoCheque(c), b = bcraDe(c, bcra);
       return '<div class="row click ' + (e[0] === 'urg' || e[0] === 'venc' ? 'old' : '') + '" data-i="' + i + '"><div class="t">' + esc(c.cliente) + ' <span class="tag ' + e[2] + '">' + e[1] + '</span></div><div class="a">' + App.plata(c.importe) + '</div>' +
-        '<div class="m"><span>' + esc(c.banco) + ' N° ' + esc(c.numero) + '</span><span>Fecha ' + App.fecha(c.fecha) + '</span><span>Depositar antes del ' + App.fecha(c.depositar) + '</span>' + tagBcra(b) + '</div></div>';
+        '<div class="m"><span>' + esc(c.banco) + ' N° ' + esc(c.numero) + '</span><span>Fecha ' + App.fecha(c.fecha) + '</span><span>Depositar antes del ' + App.fecha(c.depositar) + '</span>' + tagBcra(b) + (dep && c.clave ? '<button class="btn sm ghost chdep" data-i="' + i + '">Depositar</button>' : '') + '</div></div>';
     }).join('') + '</div>';
     el.innerHTML = html;
     App.$$('.row[data-i]', el).forEach(function (r) { r.onclick = function () { detalleBcra(l[+r.dataset.i], bcra); }; });
+    App.$$('.chdep', el).forEach(function (b) { b.onclick = function (e) { e.stopPropagation(); depositar(l[+b.dataset.i], d, main); }; });
+    ligarTabsCheques(el, d, main);
+  }
+
+  /* ---------- cheques: historial y depósitos ---------- */
+  function tabsCheques(d) {
+    if (!d || !d.chequesHist) return '';
+    return '<div class="chips" id="chtabs" style="margin-bottom:12px"><button class="chip ' + (st.chTab !== 'hist' ? 'on' : '') + '" data-t="cart">En cartera</button><button class="chip ' + (st.chTab === 'hist' ? 'on' : '') + '" data-t="hist">Historial (' + d.chequesHist.length + ')</button></div>';
+  }
+  function ligarTabsCheques(el, d, main) {
+    App.$$('#chtabs .chip', el).forEach(function (b) { b.onclick = function () { st.chTab = b.dataset.t; cuerpo(main, d); }; });
+  }
+  function nomCaja(x) { return String(x || '').split(' ').map(function (w) { return /^(BBVA|BNA|ICBC|HSBC|MP)$/i.test(w) || /\d/.test(w) ? w.toUpperCase() : App.titulo(w); }).join(' '); }
+  var EST_CH = { 'En cartera': ['En cartera', ''], 'Depositado': ['Depositado', 'ok'], 'Salió de cartera': ['Salió de cartera', 'w'] };
+  function recargarCajas(main) {
+    App.cargar('cajas', 'cajas', function (d2, g, err) { if (!d2) return App.errorEn(main, err); if (location.hash.indexOf('#/cajas') === 0) pintar(main, d2); }, { forzar: true });
+  }
+  function depositar(c, d, main) {
+    var ds = d.destinosCheque || [], def = ds.filter(function (x) { return /bbva/i.test(x); })[0] || ds[0];
+    var cuerpoM = '<p class="gray" style="margin-top:0">' + esc(c.cliente) + ' · ' + esc(c.banco) + ' N° ' + esc(c.numero) + '<br><b style="font-size:17px">' + App.plata(c.importe) + '</b></p>' +
+      '<label class="fld">Fecha del depósito<input type="date" id="dpf" value="' + App.hoyISO() + '"></label>' +
+      '<label class="fld">Dónde se deposita<select id="dpd">' + ds.map(function (x) { return '<option value="' + esc(x) + '"' + (x === def ? ' selected' : '') + '>' + esc(nomCaja(x)) + '</option>'; }).join('') + '</select></label>' +
+      '<p class="hint">El cheque sale de la cartera y queda en el historial como depositado. No se carga ningún movimiento en la caja del banco: ese sigue saliendo del Excel de Tango.</p>';
+    App.modal({ titulo: 'Depositar cheque', cuerpo: cuerpoM, botones: [{ texto: 'Cancelar', clase: 'ghost' }, { texto: 'Depositar', accion: function (cerrar, m, bt) {
+      var f = m.querySelector('#dpf').value, dst = m.querySelector('#dpd').value;
+      if (!f) return App.toast('Poné la fecha del depósito.', true);
+      bt.disabled = true; bt.textContent = 'Guardando…';
+      App.api('cajas.cheque.depositar', { clave: c.clave, fecha: f, destino: dst }).then(function () {
+        cerrar(); App.toast('Cheque depositado en ' + nomCaja(dst) + '.'); recargarCajas(main);
+      }).catch(function (e) { bt.disabled = false; bt.textContent = 'Depositar'; App.toast(e.message, true); });
+    } }] });
+  }
+  function deshacer(h, main) {
+    App.confirmar('Deshacer depósito', 'El cheque N° ' + esc(h.numero) + ' de ' + esc(h.cliente) + ' por ' + App.plata(h.importe) + ' vuelve a la cartera.', 'Deshacer').then(function (ok) {
+      if (!ok) return;
+      App.api('cajas.cheque.deshacer', { clave: h.clave }).then(function () { App.toast('Listo, el cheque volvió a la cartera.'); recargarCajas(main); }).catch(function (e) { App.toast(e.message, true); });
+    });
+  }
+  function filtrarHist(d) {
+    var q = App.norm(st.q || '');
+    return (d.chequesHist || []).filter(function (h) {
+      if (st.chFil === 'cart' && h.estado !== 'En cartera') return false;
+      if (st.chFil === 'dep' && h.estado !== 'Depositado') return false;
+      if (st.chFil === 'sal' && h.estado !== 'Salió de cartera') return false;
+      return !q || App.norm([h.cliente, h.banco, h.numero, h.interno, h.cuit, h.destino].join(' ')).indexOf(q) >= 0;
+    }).sort(function (a, b) { return (b.fdep || b.fecha || '').localeCompare(a.fdep || a.fecha || ''); });
+  }
+  function pintarHistorial(el, d, main) {
+    var all = d.chequesHist || [], l = filtrarHist(d);
+    var s = function (f) { var x = all.filter(f); return [x.length, x.reduce(function (a, c) { return a + c.importe; }, 0)]; };
+    var tot = s(function () { return true; }), dp = s(function (h) { return h.estado === 'Depositado'; }), sa = s(function (h) { return h.estado === 'Salió de cartera'; }), ca = s(function (h) { return h.estado === 'En cartera'; });
+    var kpi = function (t, v, cls) { return '<div class="kpi ' + (cls || '') + '"><div class="l">' + t + '</div><div class="v">' + App.plata(v[1]) + '</div><div class="s">' + v[0] + ' cheques</div></div>'; };
+    var fil = [['todos', 'Todos'], ['cart', 'En cartera'], ['dep', 'Depositados'], ['sal', 'Salieron de cartera']];
+    var html = tabsCheques(d) + '<div class="kpis">' + kpi('Todos los cheques', tot) + kpi('En cartera', ca) + kpi('Depositados (app)', dp, 'g') + kpi('Salieron de cartera', sa) + '</div>' +
+      '<div class="chips" id="chfil" style="margin-bottom:10px">' + fil.map(function (f) { return '<button class="chip sm ' + (st.chFil === f[0] ? 'on' : '') + '" data-f="' + f[0] + '">' + f[1] + '</button>'; }).join('') + '</div>';
+    var ed = App.edita('cajas');
+    if (!l.length) html += '<div class="card empty">No hay cheques para mostrar.</div>';
+    else html += '<div class="card list">' + l.map(function (h, i) {
+      var e = EST_CH[h.estado] || [h.estado, ''];
+      var extra = h.estado === 'Depositado' ? '<span>Depositado el ' + App.fecha(h.fdep) + ' en ' + esc(nomCaja(h.destino)) + (h.usuario ? ' (' + esc(h.usuario) + ')' : '') + '</span>' + (ed ? '<button class="btn sm ghost chdes" data-i="' + i + '">Deshacer</button>' : '')
+        : h.estado === 'Salió de cartera' ? '<span>Ya no figura en el Excel de cartera</span>' : '';
+      return '<div class="row"><div class="t">' + esc(h.cliente) + ' <span class="tag ' + e[1] + '">' + e[0] + '</span></div><div class="a">' + App.plata(h.importe) + '</div>' +
+        '<div class="m"><span>' + esc(h.banco) + ' N° ' + esc(h.numero) + '</span><span>Fecha ' + App.fecha(h.fecha) + '</span><span>' + (h.origen === 'Recibo app' ? 'Recibo ' + esc(h.interno) : 'Interno ' + esc(h.interno)) + '</span>' + extra + '</div></div>';
+    }).join('') + '</div>';
+    el.innerHTML = html;
+    ligarTabsCheques(el, d, main);
+    App.$$('#chfil .chip', el).forEach(function (b) { b.onclick = function () { st.chFil = b.dataset.f; cuerpo(main, d); }; });
+    App.$$('.chdes', el).forEach(function (b) { b.onclick = function () { deshacer(l[+b.dataset.i], main); }; });
+  }
+  function excelHistorial(d) {
+    App.excel('Historial de cheques ' + App.fecha(App.hoyISO()).replace(/\//g, '-'), [{ nombre: 'Historial', filas: [['N° interno', 'N° cheque', 'Fecha', 'Banco', 'Cliente', 'CUIT', 'Importe', 'Origen', 'Estado', 'Fecha depósito', 'Depositado en', 'Usuario']]
+      .concat(filtrarHist(d).map(function (h) { return [h.interno, h.numero, App.fecha(h.fecha), h.banco, h.cliente, h.cuit, h.importe, h.origen, h.estado, App.fecha(h.fdep), nomCaja(h.destino || ''), h.usuario]; })) }]);
   }
 
   function detalleBcra(c, bcra) {
