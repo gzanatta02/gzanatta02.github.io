@@ -596,6 +596,23 @@ function totResumen() {
     <div class="card"><table class="sum"><thead><tr><th>Fecha</th><th>Medio</th><th class="r">Importe</th></tr></thead><tbody>${pagos}
     <tr class="tot"><td colspan="2">TOTAL PAGADO</td><td class="r">${fmt(sumBy(TOT.pagos, p => p.monto))}</td></tr></tbody></table></div></section>`;
 }
+// Mes en curso: unidades disponibles del crédito, descontando las planillas de carga pendientes de despacho (sin marcar como facturadas).
+function botDisp(m, line) {
+  const PB = 2250, n = v => Math.round(v).toLocaleString("es-AR");
+  const disp = Math.round((m.aEntregar || 0) - (m.retiradas || 0)), pd = TOT.pendDespacho;
+  let h = `<div class="dispbox"><div class="wtitle sm">Unidades disponibles</div>` +
+    line("Crédito disponible del mes", `${n(m.aEntregar)} u.<div class="code">${fmt(m.credito)}</div>`, "", (m.aEntregar || 0) > 30000 ? "30.000 del mes + lo que sobró del mes anterior" : "") +
+    line("Retiradas en el mes", `− ${n(m.retiradas)} u.`, "neg", `hasta el ${m.hasta}`) +
+    line("Subtotal disponible", `${n(disp)} u.<div class="code">${fmt(disp * PB)}</div>`, "sub", `a $ ${PB.toLocaleString("es-AR")} por unidad`);
+  if (pd) {
+    const val = pd.importe != null ? pd.importe : pd.unid * PB, fin = disp - pd.unid;
+    const url = pd.url || "https://gzanatta02.github.io/#/carga/pendientes";
+    h += line(`Pendientes de despacho <a class="vlink" href="${esc(url)}" target="${url.charAt(0) === "#" ? "_self" : "_blank"}">ver planillas →</a>`, `− ${n(pd.unid)} u.<div class="code">${fmt(val)}</div>`, "neg",
+      `${pd.n} planilla${pd.n === 1 ? "" : "s"} de carga sin marcar como facturada${pd.listaNombre ? " · valorizadas a " + esc(pd.listaNombre) : " · valorizadas a $ " + PB.toLocaleString("es-AR") + " (provisorio)"}${pd.al ? " · al " + esc(pd.al) : ""}`) +
+      line(fin >= 0 ? "Quedan disponibles" : "Nos pasamos del crédito", `${fin < 0 ? "− " : ""}${n(Math.abs(fin))} u.<div class="code">${fin < 0 ? "− " : ""}${fmt(Math.abs(fin) * PB)}</div>`, fin >= 0 ? "pos sub" : "neg sub", fin >= 0 ? "unidades del crédito que todavía se pueden retirar" : "unidades que van a exceder el crédito");
+  }
+  return h + `</div>`;
+}
 function totMes(m) {
   const socios = Object.entries(m.socios).sort((a, b) => b[1] - a[1]);
   const otros = m.otros || [];
@@ -616,7 +633,7 @@ function totMes(m) {
           <div class="b3"><div class="b3l">Botellas retiradas</div><div class="b3v">${fmt(m.credito - m.botSaldo)}</div><div class="b3u">${Math.round(m.retiradas).toLocaleString("es-AR")} botellas</div></div>
           <div class="b3 ${m.botSaldo < 0 ? "neg" : "rest"}"><div class="b3l">${m.botSaldo < 0 ? "Excedente (se paga)" : "Saldo restante"}</div><div class="b3v">${m.botSaldo < 0 ? "− " + fmt(-m.botSaldo) : fmt(m.botSaldo)}</div><div class="b3u">${botU(m)} botellas${m.botSaldo < 0 ? " de más" : ""}${botL(m)}</div></div>
         </div>
-        ${m.enCurso && m.botSaldo >= 0 ? "" : bot}</div>
+        ${m.enCurso && m.botSaldo >= 0 ? "" : bot}${m.enCurso ? botDisp(m, line) : ""}</div>
       <div class="card wcard"><div class="wtitle"><span class="stn">3</span>Pagos de UNITUR a Totals</div>
         ${m.pagosUnitur ? line("Entregado por UNITUR", "+ " + fmt(m.pagosUnitur), "pos", m.pagosNota || "") : line("Sin pagos este mes", "–", "muted")}</div>
       ${m.enCurso ? `<div class="card wcard result pend"><div class="wtitle">Resultado parcial al ${m.hasta.slice(0, 5)}</div>

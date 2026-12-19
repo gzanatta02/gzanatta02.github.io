@@ -91,6 +91,20 @@
       cabecera(t, 'totals', m.totals);
       try { m.totals.renderTotals(); } catch (e) { console.error(e); main.innerHTML = '<div class="card empty">No se pudo mostrar esta pantalla.<br><small>' + esc(e.message) + '</small></div>'; return; }
       sello(t, d);
+      // Planillas de carga pendientes de despacho (sin marcar como facturadas), en vivo, para el mes en curso
+      if (App.puede('carga') && d.tot && !d.tot._pdVivo) {
+        var aplicar = function (pl) {
+          var ps = (pl.planillas || []).filter(function (x) { return !x.facturada; }), u = 0, cj = 0;
+          ps.forEach(function (x) { (x.clientes || []).forEach(function (c) { (c.items || []).forEach(function (it) { u += Number(it.unidades) || 0; cj += Number(it.cajas) || 0; }); }); });
+          var prev = d.tot.pendDespacho || {};
+          d.tot.pendDespacho = { unid: u, cajas: cj, n: ps.length, url: '#/carga/pendientes', al: App.fecha(App.hoyISO()), listaNombre: prev.listaNombre, importe: prev.listaNombre && prev.unid === u ? prev.importe : (prev.precios ? null : null) };
+          if (prev.precios) { var imp = 0; ps.forEach(function (x) { (x.clientes || []).forEach(function (c) { (c.items || []).forEach(function (it) { imp += (Number(it.unidades) || 0) * (prev.precios[String(it.cod)] || 2250); }); }); }); d.tot.pendDespacho.importe = imp; d.tot.pendDespacho.precios = prev.precios; }
+          d.tot._pdVivo = true;
+          if (location.hash.indexOf('#/totals') === 0) { try { m.totals.renderTotals(); sello(t, d); } catch (e) { console.error(e); } }
+        };
+        if (App.datos.planillas) aplicar(App.datos.planillas);
+        else App.api('carga.planillas').then(function (r) { App.datos.planillas = r.datos; aplicar(r.datos); }).catch(function () {});
+      }
     }, { forzar: forzar });
   });
 })();
