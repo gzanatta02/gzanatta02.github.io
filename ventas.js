@@ -603,14 +603,14 @@ function botDisp(m, line) {
   let h = `<div class="dispbox"><div class="wtitle sm">Unidades disponibles</div>` +
     line("Crédito disponible del mes", `${n(m.aEntregar)} u.<div class="code">${fmt(m.credito)}</div>`, "", (m.aEntregar || 0) > 30000 ? "30.000 del mes + lo que sobró del mes anterior" : "") +
     line("Retiradas en el mes", `− ${n(m.retiradas)} u.<div class="code">${fmt(m.credito - m.botSaldo)} a lista Totals</div>`, "neg", `hasta el ${m.hasta}`) +
-    line("Subtotal: unidades disponibles", `${n(disp)} u.<div class="code">${fmt(disp * PB)}</div>`, "sub", `crédito − retiradas · valorizadas a $ ${PB.toLocaleString("es-AR")}`);
+    line("Subtotal: unidades disponibles", `${n(disp)} u.<div class="code">${m.botSaldo < 0 ? "− " : ""}${fmt(Math.abs(m.botSaldo))}</div>`, "sub", `crédito − retiradas · en $: crédito disponible a lista Totals`);
   if (pd) {
-    const conLista = !!pd.listaNombre, val = pd.importe != null ? pd.importe : pd.unid * PB, fin = disp * PB - val, finU = disp - pd.unid;
+    const conLista = !!pd.listaNombre, val = pd.importe != null ? pd.importe : pd.unid * PB, fin = (m.botSaldo || 0) - val, finU = disp - pd.unid;
     const url = pd.url || "https://gzanatta02.github.io/#/carga/pendientes";
     h += line(`Pendientes de despacho <a class="vlink" href="${esc(url)}" target="${url.charAt(0) === "#" ? "_self" : "_blank"}">ver planillas →</a>`, `− ${fmt(val)}<div class="code">${n(pd.unid)} u.</div>`, "neg",
       `${pd.n} planilla${pd.n === 1 ? "" : "s"} de carga sin marcar como facturada · ${conLista ? "a la lista de Totals (precio de venta)" : "a $ " + PB.toLocaleString("es-AR") + " (provisorio)"}${pd.al ? " · al " + esc(pd.al) : ""}`) +
       line(fin >= 0 ? "Crédito disponible después de las pendientes" : "Nos pasamos del crédito", `${fin < 0 ? "− " : ""}${fmt(Math.abs(fin))}<div class="code">en unidades: ${finU < 0 ? "− " : ""}${n(Math.abs(finU))} u.</div>`, fin >= 0 ? "pos sub" : "neg sub",
-        `unidades disponibles a $ ${PB.toLocaleString("es-AR")} − pendientes a lista Totals`);
+        `crédito disponible en $ − pendientes a lista Totals`);
   }
   return h + `</div>`;
 }
