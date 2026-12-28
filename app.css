@@ -645,3 +645,7 @@ body[data-sec=cuentas] #print{--accd:#1F5A66}
 .tbl.sum tr.sechead td .code{display:block;font-weight:400;letter-spacing:0;color:#8a7f82;text-transform:none}
 
 .tbl.sum td .code.pnota{color:#9aa0a6;font-size:.78em;opacity:.85}
+.cc-com{margin-top:12px}
+.cc-com .kb-rh,.cc-com .kb-rr{grid-template-columns:2fr 1.1fr 1fr 1fr 1.1fr}
+.cc-com .n.neg{color:#c0392b}
+@media (max-width:760px){.cc-com .kb-rh,.cc-com .kb-rr{grid-template-columns:1.6fr 1fr 1.1fr}}
