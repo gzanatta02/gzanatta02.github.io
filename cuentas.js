@@ -104,7 +104,7 @@
   function periodos(d) {
     var hoy = App.hoyISO(), m = hoy.slice(0, 7), dd = new Date(hoy + 'T00:00:00'); dd.setMonth(dd.getMonth() - 1);
     var ant = dd.getFullYear() + '-' + String(dd.getMonth() + 1).padStart(2, '0');
-    var rg = st.desde || st.hasta ? (st.desde ? fecha(st.desde) : '…') + ' al ' + (st.hasta ? fecha(st.hasta) : '…') : 'Elegir fechas';
+    var rg = st.desde && st.hasta ? fecha(st.desde) + ' al ' + fecha(st.hasta) : st.desde ? 'Desde el ' + fecha(st.desde) : st.hasta ? 'Hasta el ' + fecha(st.hasta) : 'Elegir fechas';
     return { mes: [m, 'Este mes'], ant: [ant, 'Mes anterior'], todo: ['', 'Todos'], rango: ['rango', rg] };
   }
   function enPeriodo(d) {
@@ -133,7 +133,7 @@
     if (pf.lista.length) h += '<div class="card kb-res cc-fp"><div class="kb-rh"><span>Forma de cobro (recibos aprobados)</span><span class="n">Cant.</span><span class="n">Importe</span></div>' + pf.lista.map(function (x) { return '<div class="kb-rr"><span class="vn"><i class="dot ' + (x.g === 'ingreso' ? 'c1' : x.g === 'sin' ? 'c4' : 'c3') + '"></i>' + esc(x.n) + '</span><span class="n">' + x.c + '</span><span class="n strong">' + plata(x.t) + '</span></div>'; }).join('') + '</div>';
     var C = comisiones(l, d);
     if (C.lista.length) h += '<div class="card kb-res cc-com"><div class="kb-rh"><span>Comisiones por vendedor <small class="muted" style="font-weight:400;text-transform:none;letter-spacing:0">· sobre lo que entró en plata</small></span><span class="n hide-s">Base</span><span class="n">Comisión</span><span class="n hide-s">Ya retenido</span><span class="n">A pagar</span></div>' +
-      C.lista.map(function (x) { return '<div class="kb-rr"><span class="vn">' + esc(App.titulo(x.v)) + ' <small class="muted">' + x.n + ' rec.' + (x.nInfo ? ' (' + x.nInfo + ' Tango)' : '') + ' · ' + pctTxt(x.pct) + '</small></span><span class="n hide-s">' + plata(x.base) + '</span><span class="n">' + plata(x.com) + '</span><span class="n hide-s">' + (x.ret ? plata(x.ret) : '—') + '</span><span class="n strong' + (x.pagar < 0 ? ' neg' : '') + '">' + plata(x.pagar) + '</span></div>'; }).join('') +
+      C.lista.map(function (x) { return '<div class="kb-rr"><span class="vn"><button class="btn ghost sm cvpdf" data-v="' + esc(x.v) + '" title="Informe individual" style="padding:2px 8px;margin-right:6px">PDF</button>' + esc(App.titulo(x.v)) + ' <small class="muted">' + x.n + ' rec.' + (x.nInfo ? ' (' + x.nInfo + ' Tango)' : '') + ' · ' + pctTxt(x.pct) + '</small></span><span class="n hide-s">' + plata(x.base) + '</span><span class="n">' + plata(x.com) + '</span><span class="n hide-s">' + (x.ret ? plata(x.ret) : '—') + '</span><span class="n strong' + (x.pagar < 0 ? ' neg' : '') + '">' + plata(x.pagar) + '</span></div>'; }).join('') +
       '<div class="kb-rr tot"><span class="vn">Total</span><span class="n hide-s">' + plata(C.tot.base) + '</span><span class="n">' + plata(C.tot.com) + '</span><span class="n hide-s">' + plata(C.tot.ret) + '</span><span class="n">' + plata(C.tot.pagar) + '</span></div></div>';
     h += '<div class="acts" style="margin:14px 0"><button class="btn sec sm" id="ipdf">' + App.icono('imprimir') + 'Informe PDF</button><button class="btn sec sm" id="ixls">Excel</button></div>';
     h += l.length ? '<div class="card list">' + l.map(function (r) {
@@ -144,6 +144,7 @@
     ['rdesde', 'rhasta'].forEach(function (id) { var i = $('#' + id, el); if (i) i.onchange = function () { st[id === 'rdesde' ? 'desde' : 'hasta'] = i.value; listaRecibos(el, d); }; });
     $$('[data-e]', el).forEach(function (b) { b.onclick = function () { st.recEst = b.dataset.e; listaRecibos(el, d); }; });
     $('#ipdf', el).onclick = function () { informePdf(d, l, pf, P[st.recPer][1]); };
+    $$('.cvpdf', el).forEach(function (b) { b.onclick = function () { var x = C.lista.filter(function (y) { return y.v === b.dataset.v; })[0]; if (x) informeVendedor(x, P[st.recPer][1], l); }; });
     $('#ixls', el).onclick = function (ev) { informeExcel(l, P[st.recPer][1], pf, ev.currentTarget, d); };
   }
   function resumen(r) { if (r.info) return 'Recibo Tango (solo comisión)'; var o = []; r.formas.forEach(function (f) { var n = f.tipo === 'descuento' ? (f.concepto || 'Descuento') : FORMAS[f.tipo]; if (o.indexOf(n) < 0) o.push(n); }); return o.join(' + '); }
@@ -156,7 +157,7 @@
     l.forEach(function (r) {
       if (r.estado !== 'Aprobado') return;
       var x = g(r.vend), b = 0;
-      r.formas.forEach(function (f) { if (GRUPO[f.tipo] === 'ingreso') b += f.importe; if (f.tipo === 'comision') g(f.vendedor || r.vend).ret += f.importe; });
+      r.formas.forEach(function (f) { if (GRUPO[f.tipo] === 'ingreso') b += f.importe; if (f.tipo === 'comision') { var y = g(f.vendedor || r.vend); y.ret += f.importe; (y.retL = y.retL || []).push({ fecha: r.fecha, numero: r.numero, razon: r.razon, importe: f.importe }); } });
       x.n++; x.total += r.total; x.base += b; x.recibos.push({ r: r, base: b });
     });
     infoFiltrados(d).forEach(function (i) {
@@ -169,6 +170,29 @@
     return { lista: lista, tot: t };
   }
   var pctTxt = function (p) { return String(p).replace('.', ',') + '%'; };
+
+  /* Informe individual de comisión (mismo formato que los PDF de comisiones de octubre y noviembre) */
+  function informeVendedor(x, per, l) {
+    var fechas = x.recibos.map(function (y) { return y.r.fecha; }).sort(), hasta = fechas.length ? fecha(fechas[fechas.length - 1]) : '';
+    var css = '<style>:host{--ink:#1c2433;--mut:#6b7585;--line:#e4e8f0;--acc:#1f4fd8;--accbg:#e8eefc;--pos:#0f8a4f;--posbg:#e3f6ec;--neg:#c62828;--negbg:#fdeaea;--head:#f0f3f9;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);line-height:1.45}' +
+      '.doc-raiz{max-width:760px;margin:0 auto;padding:10px 4px}h1{margin:0;font-size:22px}.sub{color:var(--mut);margin:4px 0 18px;font-size:13px}' +
+      '.card{border:1px solid var(--line);border-radius:14px;overflow:hidden;break-inside:avoid}.ch{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:14px 16px;border-bottom:2px solid var(--acc)}.ch h2{margin:0;font-size:18px}' +
+      '.tag{background:var(--accbg);color:var(--acc);font-weight:600;font-size:12px;padding:4px 10px;border-radius:999px;-webkit-print-color-adjust:exact;print-color-adjust:exact}' +
+      'table{width:100%;border-collapse:collapse;font-size:12.5px}th{background:var(--head);color:var(--mut);font-size:10.5px;text-transform:uppercase;letter-spacing:.04em;text-align:left;padding:7px 12px;-webkit-print-color-adjust:exact;print-color-adjust:exact}td{padding:6px 12px;border-bottom:1px solid var(--line)}tr:nth-child(even) td{background:#fafbfd}.r{text-align:right;white-space:nowrap}.t{color:var(--mut);font-size:10.5px}' +
+      '.tot{padding:10px 16px}.row{display:flex;justify-content:space-between;padding:3px 0;font-size:13px}.row span{color:var(--mut)}.row b.neg{color:var(--neg)}' +
+      '.res{display:flex;justify-content:space-between;align-items:center;margin:4px 12px 14px;padding:12px 14px;border-radius:10px;font-weight:700;-webkit-print-color-adjust:exact;print-color-adjust:exact}.res small{display:block;font-weight:400;font-size:11px}.res .v{font-size:18px}' +
+      '.pos{background:var(--posbg);color:var(--pos)}.ng{background:var(--negbg);color:var(--neg)}.pie{margin-top:16px;color:var(--mut);font-size:10.5px}</style>';
+    var filas = x.recibos.map(function (y) { return '<tr><td>' + fecha(y.r.fecha).slice(0, 5) + '</td><td>' + esc(y.r.numero) + (y.r.info ? ' <span class="t">(Tango)</span>' : '') + '</td><td>' + esc(App.titulo(y.r.razon)) + '</td><td class="r">' + plata(y.base) + '</td></tr>'; }).join('');
+    var ded = (x.retL || []).map(function (y) { return '<div class="row"><span>A cuenta de comisiones · ' + esc(y.numero) + ' ' + fecha(y.fecha).slice(0, 5) + ' (' + esc(App.titulo(y.razon)) + ')</span><b class="neg">− ' + plata(y.importe) + '</b></div>'; }).join('');
+    var pos = x.pagar >= 0;
+    var cuerpo = '<h1>Comisión de vendedor</h1><div class="sub">' + esc(per) + (hasta ? ' · recibos emitidos al ' + hasta : '') + ' · comisión del ' + pctTxt(x.pct) + ' sobre lo que entró en plata</div>' +
+      '<section class="card"><div class="ch"><h2>' + esc(App.titulo(x.v)) + '</h2><span class="tag">' + x.n + ' recibo' + (x.n === 1 ? '' : 's') + '</span></div>' +
+      '<table><thead><tr><th>Fecha</th><th>Recibo</th><th>Cliente</th><th class="r">Importe</th></tr></thead><tbody>' + filas + '</tbody></table>' +
+      '<div class="tot"><div class="row"><span>Total de recibos</span><b>' + plata(x.base) + '</b></div><div class="row"><span>Comisión ' + pctTxt(x.pct) + '</span><b>' + plata(x.com) + '</b></div>' + ded + '</div>' +
+      '<div class="res ' + (pos ? 'pos' : 'ng') + '"><div>' + (pos ? 'Comisión a cobrar' : 'Saldo pasado') + '<small>' + (ded ? 'Comisión menos lo retenido a cuenta' : 'Sin descuentos ni saldos pendientes') + '</small></div><div class="v">' + (pos ? '' : '− ') + plata(Math.abs(x.pagar)) + '</div></div></section>' +
+      '<div class="pie">Importe = lo que entró en plata (efectivo, transferencias, cheques y eCheqs); no cuenta retenciones, bonificaciones ni descuentos. Emitido ' + new Date().toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' }) + '.</div>';
+    App.imprimir('Comisión ' + App.titulo(x.v), per, '', { doc: '<html><head>' + css + '</head><body>' + cuerpo + '</body></html>' });
+  }
 
   function informePdf(d, l, pf, per) {
     var ap = l.filter(function (r) { return r.estado === 'Aprobado'; }), C = comisiones(l, d);
