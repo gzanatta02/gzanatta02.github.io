@@ -3,7 +3,7 @@
 (function () {
   'use strict';
   var esc = App.esc, $ = App.$, $$ = App.$$;
-  var st = { tab: 'clientes', q: '', vend: '', soloSaldo: true, sub: 'no', cli: '', recEst: '', recPer: 'mes' };
+  var st = { tab: 'clientes', q: '', vend: '', soloSaldo: true, sub: 'no', cli: '', recEst: '', recPer: 'mes', desde: '', hasta: '' };
   var FORMAS = { efectivo: 'Efectivo', transferencia: 'Transferencia', cheque: 'Cheque', echeq: 'eCheq', retencion: 'Retención', comision: 'A cuenta de comisiones', bonificacion: 'Bonificación especial', descuento: 'Descuento' };
   var GRUPO = { efectivo: 'ingreso', transferencia: 'ingreso', cheque: 'ingreso', echeq: 'ingreso', retencion: 'retencion', comision: 'sin', bonificacion: 'sin', descuento: 'sin' };
   var CUENTAS = ['BBVA', 'Mercado Pago', 'Otra'];
@@ -104,11 +104,13 @@
   function periodos(d) {
     var hoy = App.hoyISO(), m = hoy.slice(0, 7), dd = new Date(hoy + 'T00:00:00'); dd.setMonth(dd.getMonth() - 1);
     var ant = dd.getFullYear() + '-' + String(dd.getMonth() + 1).padStart(2, '0');
-    return { mes: [m, 'Este mes'], ant: [ant, 'Mes anterior'], todo: ['', 'Todos'] };
+    var rg = st.desde || st.hasta ? (st.desde ? fecha(st.desde) : '…') + ' al ' + (st.hasta ? fecha(st.hasta) : '…') : 'Elegir fechas';
+    return { mes: [m, 'Este mes'], ant: [ant, 'Mes anterior'], todo: ['', 'Todos'], rango: ['rango', rg] };
   }
   function recibosFiltrados(d) {
     var per = periodos(d)[st.recPer][0];
-    return d.recibos.filter(function (r) { return (!st.recEst || r.estado === st.recEst) && (!per || r.fecha.slice(0, 7) === per); }).sort(function (a, b) { return b.fecha.localeCompare(a.fecha) || b.numero.localeCompare(a.numero); });
+    var enPer = function (r) { if (per === 'rango') return (!st.desde || r.fecha >= st.desde) && (!st.hasta || r.fecha <= st.hasta); return !per || r.fecha.slice(0, 7) === per; };
+    return d.recibos.filter(function (r) { return (!st.recEst || r.estado === st.recEst) && enPer(r); }).sort(function (a, b) { return b.fecha.localeCompare(a.fecha) || b.numero.localeCompare(a.numero); });
   }
   function porForma(l) {
     var o = {}, g = { ingreso: 0, retencion: 0, sin: 0 };
@@ -120,6 +122,7 @@
     var P = periodos(d);
     var h = '<div class="chips">' + Object.keys(P).map(function (k) { return '<button class="chip' + (st.recPer === k ? ' on' : '') + '" data-p="' + k + '">' + P[k][1] + '</button>'; }).join('') + '</div>' +
       '<div class="chips">' + [['', 'Todos'], ['En revisión', 'En revisión'], ['Aprobado', 'Aprobados'], ['Rechazado', 'Rechazados'], ['Anulado', 'Anulados']].map(function (e) { var n = d.recibos.filter(function (r) { return !e[0] || r.estado === e[0]; }).length; return '<button class="chip' + (st.recEst === e[0] ? ' on' : '') + '" data-e="' + e[0] + '">' + e[1] + (e[0] && n ? ' <span class="n tb">' + n + '</span>' : '') + '</button>'; }).join('') + '</div>';
+    if (st.recPer === 'rango') h += '<div class="row2" style="display:flex;gap:10px;flex-wrap:wrap;margin:4px 0 10px"><label class="fld" style="flex:1;min-width:140px">Desde<input type="date" id="rdesde" value="' + esc(st.desde) + '"></label><label class="fld" style="flex:1;min-width:140px">Hasta<input type="date" id="rhasta" value="' + esc(st.hasta) + '"></label></div>';
     var l = recibosFiltrados(d), pf = porForma(l);
     h += '<div class="kpis"><div class="kpi g"><div class="l">Ingresó plata</div><div class="v">' + plata(pf.g.ingreso) + '</div><div class="s">efectivo, transferencias y cheques</div></div><div class="kpi"><div class="l">Retenciones</div><div class="v">' + plata(pf.g.retencion) + '</div></div><div class="kpi w"><div class="l">Sin ingreso</div><div class="v">' + plata(pf.g.sin) + '</div><div class="s">comisiones, bonificaciones y descuentos</div></div></div>';
     if (pf.lista.length) h += '<div class="card kb-res cc-fp"><div class="kb-rh"><span>Forma de cobro (recibos aprobados)</span><span class="n">Cant.</span><span class="n">Importe</span></div>' + pf.lista.map(function (x) { return '<div class="kb-rr"><span class="vn"><i class="dot ' + (x.g === 'ingreso' ? 'c1' : x.g === 'sin' ? 'c4' : 'c3') + '"></i>' + esc(x.n) + '</span><span class="n">' + x.c + '</span><span class="n strong">' + plata(x.t) + '</span></div>'; }).join('') + '</div>';
@@ -129,18 +132,48 @@
     }).join('') + '</div>' : '<div class="card empty">No hay recibos en este período.</div>';
     el.innerHTML = h;
     $$('[data-p]', el).forEach(function (b) { b.onclick = function () { st.recPer = b.dataset.p; listaRecibos(el, d); }; });
+    ['rdesde', 'rhasta'].forEach(function (id) { var i = $('#' + id, el); if (i) i.onchange = function () { st[id === 'rdesde' ? 'desde' : 'hasta'] = i.value; listaRecibos(el, d); }; });
     $$('[data-e]', el).forEach(function (b) { b.onclick = function () { st.recEst = b.dataset.e; listaRecibos(el, d); }; });
     $('#ipdf', el).onclick = function () { informePdf(d, l, pf, P[st.recPer][1]); };
-    $('#ixls', el).onclick = function (ev) { informeExcel(l, P[st.recPer][1], pf, ev.currentTarget); };
+    $('#ixls', el).onclick = function (ev) { informeExcel(l, P[st.recPer][1], pf, ev.currentTarget, d); };
   }
   function resumen(r) { var o = []; r.formas.forEach(function (f) { var n = f.tipo === 'descuento' ? (f.concepto || 'Descuento') : FORMAS[f.tipo]; if (o.indexOf(n) < 0) o.push(n); }); return o.join(' + '); }
 
+  /* Comisiones: % sobre lo que entró en plata (efectivo, transferencias, cheques y eCheqs) de los recibos aprobados,
+     menos lo que el vendedor ya se quedó «a cuenta de comisiones». El % sale de Vendedores (planilla de carga), 4 por defecto. */
+  function comisiones(l, d) {
+    var pct = (d && d.comisionPct) || {}, o = {};
+    var g = function (v) { v = v || 'SIN VENDEDOR'; return o[v] = o[v] || { v: v, n: 0, total: 0, base: 0, ret: 0, pct: pct[v] > 0 ? pct[v] : 4, recibos: [] }; };
+    l.forEach(function (r) {
+      if (r.estado !== 'Aprobado') return;
+      var x = g(r.vend), b = 0;
+      r.formas.forEach(function (f) { if (GRUPO[f.tipo] === 'ingreso') b += f.importe; if (f.tipo === 'comision') g(f.vendedor || r.vend).ret += f.importe; });
+      x.n++; x.total += r.total; x.base += b; x.recibos.push({ r: r, base: b });
+    });
+    var lista = Object.keys(o).map(function (k) { var x = o[k]; x.com = r2(x.base * x.pct / 100); x.pagar = r2(x.com - x.ret); x.recibos.sort(function (a, b) { return a.r.fecha.localeCompare(b.r.fecha) || a.r.numero.localeCompare(b.r.numero); }); return x; })
+      .sort(function (a, b) { return a.v.localeCompare(b.v); });
+    var t = lista.reduce(function (a, x) { a.n += x.n; a.total += x.total; a.base += x.base; a.com += x.com; a.ret += x.ret; a.pagar += x.pagar; return a; }, { n: 0, total: 0, base: 0, com: 0, ret: 0, pagar: 0 });
+    return { lista: lista, tot: t };
+  }
+  var pctTxt = function (p) { return String(p).replace('.', ',') + '%'; };
+
   function informePdf(d, l, pf, per) {
-    var ap = l.filter(function (r) { return r.estado === 'Aprobado'; });
-    var h = App.prKpis([['Recibos aprobados', String(ap.length)], ['Ingresó plata', plata(pf.g.ingreso), 'g'], ['Retenciones', plata(pf.g.retencion)], ['Sin ingreso', plata(pf.g.sin), 'w']]) +
+    var ap = l.filter(function (r) { return r.estado === 'Aprobado'; }), C = comisiones(l, d);
+    var hc = App.prSec('Comisiones por vendedor', 'sobre lo que entró en plata') + App.tablaPrint([{ t: 'Vendedor' }, { t: 'Recibos', r: 1 }, { t: 'Total cobrado', r: 1 }, { t: 'Base (entró plata)', r: 1 }, { t: '%', r: 1 }, { t: 'Comisión', r: 1 }, { t: 'Ya retenido a cuenta', r: 1 }, { t: 'A pagar', r: 1 }],
+      C.lista.map(function (x) { return [esc(App.titulo(x.v)), x.n, plata(x.total), plata(x.base), pctTxt(x.pct), plata(x.com), x.ret ? plata(x.ret) : '—', '<b>' + plata(x.pagar) + '</b>']; })
+        .concat([['<b>Total</b>', '<b>' + C.tot.n + '</b>', '<b>' + plata(C.tot.total) + '</b>', '<b>' + plata(C.tot.base) + '</b>', '', '<b>' + plata(C.tot.com) + '</b>', '<b>' + plata(C.tot.ret) + '</b>', '<b>' + plata(C.tot.pagar) + '</b>']]),
+      C.lista.map(function () { return ''; }).concat(['tot']));
+    var filas = [], cls = [];
+    C.lista.forEach(function (x) {
+      filas.push(['<b>' + esc(App.titulo(x.v)) + '</b>', '', '', '', '', '']); cls.push('sec');
+      x.recibos.forEach(function (y) { filas.push([fecha(y.r.fecha), esc(y.r.numero), esc(y.r.razon), esc(resumen(y.r)), plata(y.base), plata(y.r.total)]); cls.push(''); });
+      filas.push(['', '', '<b>Subtotal ' + esc(App.titulo(x.v)) + ' · ' + x.n + ' recibo' + (x.n === 1 ? '' : 's') + '</b>', '<b>Comisión ' + pctTxt(x.pct) + ': ' + plata(x.com) + '</b>', '<b>' + plata(x.base) + '</b>', '<b>' + plata(x.total) + '</b>']); cls.push('tot');
+    });
+    hc += App.prSec('Recibos aprobados por vendedor', per) + App.tablaPrint([{ t: 'Fecha' }, { t: 'Recibo' }, { t: 'Cliente' }, { t: 'Formas' }, { t: 'Entró plata', r: 1 }, { t: 'Total', r: 1 }], filas, cls);
+    var h = App.prKpis([['Recibos aprobados', String(ap.length)], ['Ingresó plata', plata(pf.g.ingreso), 'g'], ['Comisiones a pagar', plata(C.tot.pagar)], ['Sin ingreso', plata(pf.g.sin), 'w']]) + hc +
       App.prSec('Por forma de cobro') + App.tablaPrint([{ t: 'Forma' }, { t: 'Cant.', r: 1 }, { t: 'Importe', r: 1 }], pf.lista.map(function (x) { return [esc(x.n), x.c, plata(x.t)]; }).concat([['<b>Total</b>', '', '<b>' + plata(pf.g.ingreso + pf.g.retencion + pf.g.sin) + '</b>']]), pf.lista.map(function () { return ''; }).concat(['tot'])) +
-      App.prSec('Recibos', per) + App.tablaPrint([{ t: 'Fecha' }, { t: 'Recibo' }, { t: 'Cliente' }, { t: 'Formas' }, { t: 'Estado' }, { t: 'Total', r: 1 }], l.map(function (r) { return [fecha(r.fecha), esc(r.numero), esc(r.razon), esc(resumen(r)), esc(r.estado), plata(r.total)]; }), l.map(function (r) { return r.estado === 'Aprobado' ? '' : 'old'; }));
-    App.imprimir('Informe de cobranzas', per, h, { pie: 'Solo suman los recibos aprobados. «Sin ingreso» = a cuenta de comisiones, bonificaciones y descuentos.' });
+      App.prSec('Todos los recibos', per) + App.tablaPrint([{ t: 'Fecha' }, { t: 'Recibo' }, { t: 'Cliente' }, { t: 'Formas' }, { t: 'Estado' }, { t: 'Total', r: 1 }], l.map(function (r) { return [fecha(r.fecha), esc(r.numero), esc(r.razon), esc(resumen(r)), esc(r.estado), plata(r.total)]; }), l.map(function (r) { return r.estado === 'Aprobado' ? '' : 'old'; }));
+    App.imprimir('Informe de cobranzas', per, h, { pie: 'Solo suman los recibos aprobados. Comisión = % del vendedor sobre lo que entró en plata (efectivo, transferencias, cheques y eCheqs); «ya retenido» = lo que el vendedor se quedó a cuenta de comisiones. «Sin ingreso» = a cuenta de comisiones, bonificaciones y descuentos.' });
   }
 
   function listaComisiones(el, d) {
@@ -390,13 +423,49 @@
     }).catch(function (e) { App.toast(e.message, true); }).then(function () { if (btn) { btn.disabled = false; btn.innerHTML = old; } });
   }
 
-  function informeExcel(l, per, pf, btn) {
+  function informeExcel(l, per, pf, btn, d) {
     var old = btn && btn.innerHTML; if (btn) { btn.disabled = true; btn.textContent = 'Generando…'; }
     cargarExcelJS().then(function (X) {
       var wb = new X.Workbook(); wb.creator = 'UNITUR';
-      var ap = l.filter(function (r) { return r.estado === 'Aprobado'; });
+      var ap = l.filter(function (r) { return r.estado === 'Aprobado'; }), C = comisiones(l, d);
+      // Comisiones por vendedor (fórmulas: cambiando el % se recalcula)
+      var wc = wb.addWorksheet('Comisiones', { views: [{ showGridLines: false }] });
+      var c = encabezadoX(wc, 8, 'Comisiones por vendedor · ' + per, 'Sobre lo que entró en plata (efectivo, transferencias, cheques y eCheqs) de los recibos aprobados. El % se puede cambiar y recalcula.',
+        [['Base total', C.tot.base, 'E6F4EC', XC.ok], ['Comisiones', C.tot.com, XC.clara, XC.accd], ['Ya retenido', C.tot.ret, XC.warn, XC.warnt], ['A pagar', C.tot.pagar, 'F4F7F8', '2B2D42']]);
+      cabeceraX(wc, c, [{ t: 'Vendedor', w: 30 }, { t: 'Recibos', w: 10, n: 1 }, { t: 'Total cobrado', w: 18, n: 1 }, { t: 'Base (entró plata)', w: 19, n: 1 }, { t: '% comisión', w: 12, n: 1 }, { t: 'Comisión', w: 17, n: 1 }, { t: 'Ya retenido a cuenta', w: 19, n: 1 }, { t: 'A pagar', w: 18, n: 1 }]);
+      var c0 = c; c++;
+      C.lista.forEach(function (x, i) {
+        filaX(wc, c, [App.titulo(x.v), x.n, x.total, x.base, x.pct / 100, { formula: 'ROUND(D' + c + '*E' + c + ',2)' }, x.ret, { formula: 'F' + c + '-G' + c }], function (row) {
+          [3, 4, 6, 7, 8].forEach(function (k) { row.getCell(k).numFmt = MON; }); row.getCell(5).numFmt = '0.0%'; row.getCell(5).font = { color: { argb: 'FF0000FF' } }; row.getCell(8).font = { bold: true }; row.getCell(1).alignment = { indent: 1 };
+          if (i % 2) row.eachCell({ includeEmpty: true }, function (cc) { cc.fill = fill(XC.zebra); });
+        });
+        c++;
+      });
+      var sm = function (L) { return C.lista.length ? { formula: 'SUM(' + L + (c0 + 1) + ':' + L + (c - 1) + ')' } : 0; };
+      filaX(wc, c, ['Total', sm('B'), sm('C'), sm('D'), null, sm('F'), sm('G'), sm('H')], function (row) {
+        row.height = 22; row.eachCell({ includeEmpty: true }, function (cc) { cc.fill = fill(XC.tot); cc.font = { bold: true }; cc.border = { top: { style: 'medium', color: { argb: 'FF' + XC.acc } } }; }); [3, 4, 6, 7, 8].forEach(function (k) { row.getCell(k).numFmt = MON; }); row.getCell(1).alignment = { indent: 1 };
+      });
+      wc.getCell(c + 2, 1).value = 'El % de cada vendedor sale de la columna «% comisión» de Vendedores en la planilla de carga (4% si está vacía). «Ya retenido» = lo que el vendedor se quedó en los recibos a cuenta de comisiones.';
+      wc.getCell(c + 2, 1).font = { italic: true, size: 9, color: { argb: 'FF' + XC.gris } };
+      // Recibos agrupados por vendedor
+      var wv = wb.addWorksheet('Recibos por vendedor', { views: [{ showGridLines: false }] });
+      var v = encabezadoX(wv, 7, 'Recibos aprobados por vendedor · ' + per, 'Ordenados por vendedor y fecha, con subtotal y comisión de cada vendedor', []);
+      cabeceraX(wv, v, [{ t: 'Fecha', w: 12 }, { t: 'Recibo', w: 11 }, { t: 'Cliente', w: 34 }, { t: 'Formas', w: 30 }, { t: 'Entró plata', w: 17, n: 1 }, { t: 'Total recibo', w: 17, n: 1 }, { t: 'Comisión', w: 16, n: 1 }]);
+      v++;
+      C.lista.forEach(function (x) {
+        wv.mergeCells(v, 1, v, 7); var hc = wv.getCell(v, 1); hc.value = App.titulo(x.v) + ' · ' + pctTxt(x.pct); hc.font = { bold: true, color: { argb: 'FF' + XC.accd } }; hc.fill = fill(XC.clara); hc.alignment = { indent: 1 }; v++;
+        var v0 = v;
+        x.recibos.forEach(function (y) {
+          filaX(wv, v++, [fechaX(y.r.fecha), y.r.numero, y.r.razon, resumen(y.r), y.base, y.r.total, r2(y.base * x.pct / 100)], function (row) { row.getCell(1).numFmt = 'dd/mm/yyyy'; [5, 6, 7].forEach(function (k) { row.getCell(k).numFmt = MON; }); });
+        });
+        filaX(wv, v, ['', '', 'Subtotal ' + App.titulo(x.v) + ' · ' + x.n + ' recibo' + (x.n === 1 ? '' : 's'), x.ret ? 'Ya retenido: ' + plata(x.ret) + ' · a pagar ' + plata(x.pagar) : 'A pagar ' + plata(x.pagar),
+          { formula: 'SUM(E' + v0 + ':E' + (v - 1) + ')' }, { formula: 'SUM(F' + v0 + ':F' + (v - 1) + ')' }, { formula: 'SUM(G' + v0 + ':G' + (v - 1) + ')' }], function (row) {
+          row.eachCell({ includeEmpty: true }, function (cc) { cc.fill = fill(XC.tot); cc.font = { bold: true }; }); [5, 6, 7].forEach(function (k) { row.getCell(k).numFmt = MON; });
+        });
+        v += 2;
+      });
       // Resumen
-      var ws = wb.addWorksheet('Resumen', { views: [{ showGridLines: false }] });
+      var ws = wb.addWorksheet('Formas de cobro (resumen)', { views: [{ showGridLines: false }] });
       var f = encabezadoX(ws, 4, 'Informe de cobranzas · ' + per, ap.length + ' recibos aprobados · emitido ' + new Date().toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' }),
         [['Ingresó plata', pf.g.ingreso, 'E6F4EC', XC.ok], ['Retenciones', pf.g.retencion, XC.clara, XC.accd], ['Sin ingreso', pf.g.sin, XC.warn, XC.warnt], ['Recibos', ap.length, 'F4F7F8', '2B2D42', 1]]);
       cabeceraX(ws, f, [{ t: 'Forma de cobro', w: 34 }, { t: 'Grupo', w: 18 }, { t: 'Cant.', w: 10, n: 1 }, { t: 'Importe', w: 20, n: 1 }]);
