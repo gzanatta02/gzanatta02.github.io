@@ -337,27 +337,32 @@
     App.$$('#chtabs .chip', el).forEach(function (b) { b.onclick = function () { st.chTab = b.dataset.t; cuerpo(main, d); }; });
   }
   function nomCaja(x) { return String(x || '').split(' ').map(function (w) { return /^(BBVA|BNA|ICBC|HSBC|MP)$/i.test(w) || /\d/.test(w) ? w.toUpperCase() : App.titulo(w); }).join(' '); }
-  var EST_CH = { 'En cartera': ['En cartera', ''], 'Depositado': ['Depositado', 'ok'], 'Salió de cartera': ['Salió de cartera', 'w'] };
+  var CH_PROV = 'Entregado a proveedor';
+  var EST_CH = { 'En cartera': ['En cartera', ''], 'Depositado': ['Depositado', 'ok'], 'Entregado a proveedor': ['Pago a proveedor', 'ok'], 'Salió de cartera': ['Salió de cartera', 'w'] };
   function recargarCajas(main) {
     App.cargar('cajas', 'cajas', function (d2, g, err) { if (!d2) return App.errorEn(main, err); if (location.hash.indexOf('#/cajas') === 0) pintar(main, d2); }, { forzar: true });
   }
   function depositar(c, d, main) {
     var ds = d.destinosCheque || [], def = ds.filter(function (x) { return /bbva/i.test(x); })[0] || ds[0];
     var cuerpoM = '<p class="gray" style="margin-top:0">' + esc(c.cliente) + ' · ' + esc(c.banco) + ' N° ' + esc(c.numero) + '<br><b style="font-size:17px">' + App.plata(c.importe) + '</b></p>' +
-      '<label class="fld">Fecha del depósito<input type="date" id="dpf" value="' + App.hoyISO() + '"></label>' +
-      '<label class="fld">Dónde se deposita<select id="dpd">' + ds.map(function (x) { return '<option value="' + esc(x) + '"' + (x === def ? ' selected' : '') + '>' + esc(nomCaja(x)) + '</option>'; }).join('') + '</select></label>' +
-      '<p class="hint">El cheque sale de la cartera y queda en el historial como depositado. No se carga ningún movimiento en la caja del banco: ese sigue saliendo del Excel de Tango.</p>';
-    App.modal({ titulo: 'Depositar cheque', cuerpo: cuerpoM, botones: [{ texto: 'Cancelar', clase: 'ghost' }, { texto: 'Depositar', accion: function (cerrar, m, bt) {
-      var f = m.querySelector('#dpf').value, dst = m.querySelector('#dpd').value;
-      if (!f) return App.toast('Poné la fecha del depósito.', true);
+      '<label class="fld"><span id="dpfl">Fecha del depósito</span><input type="date" id="dpf" value="' + App.hoyISO() + '"></label>' +
+      '<label class="fld">Destino<select id="dpd">' + ds.map(function (x) { return '<option value="' + esc(x) + '"' + (x === def ? ' selected' : '') + '>Depósito en ' + esc(nomCaja(x)) + '</option>'; }).join('') + '<option value="__proveedor__">Pago a proveedor</option></select></label>' +
+      '<label class="fld" id="dpdetw" hidden>Detalle: a qué proveedor se entregó<textarea id="dpdet" rows="2" maxlength="300" placeholder="Ej.: Vidriería Cuyo, factura A 0003-00001234"></textarea></label>' +
+      '<p class="hint" id="dphint">El cheque sale de la cartera y queda en el historial. No se carga ningún movimiento en las cajas: eso sigue saliendo del Excel de Tango.</p>';
+    var mod = App.modal({ titulo: 'Depositar cheque', cuerpo: cuerpoM, botones: [{ texto: 'Cancelar', clase: 'ghost' }, { texto: 'Guardar', accion: function (cerrar, m, bt) {
+      var f = m.querySelector('#dpf').value, dst = m.querySelector('#dpd').value, prov = dst === '__proveedor__', det = (m.querySelector('#dpdet').value || '').trim();
+      if (!f) return App.toast(prov ? 'Poné la fecha de entrega.' : 'Poné la fecha del depósito.', true);
+      if (prov && !det) return App.toast('Escribí a qué proveedor se entregó el cheque.', true);
       bt.disabled = true; bt.textContent = 'Guardando…';
-      App.api('cajas.cheque.depositar', { clave: c.clave, fecha: f, destino: dst }).then(function () {
-        cerrar(); App.toast('Cheque depositado en ' + nomCaja(dst) + '.'); recargarCajas(main);
-      }).catch(function (e) { bt.disabled = false; bt.textContent = 'Depositar'; App.toast(e.message, true); });
+      App.api('cajas.cheque.depositar', { clave: c.clave, fecha: f, destino: dst, detalle: det }).then(function () {
+        cerrar(); App.toast(prov ? 'Cheque registrado como pago a proveedor.' : 'Cheque depositado en ' + nomCaja(dst) + '.'); recargarCajas(main);
+      }).catch(function (e) { bt.disabled = false; bt.textContent = 'Guardar'; App.toast(e.message, true); });
     } }] });
+    var raiz = (mod && mod.el) || document, sel = raiz.querySelector('#dpd');
+    if (sel) sel.onchange = function () { var p = sel.value === '__proveedor__'; raiz.querySelector('#dpdetw').hidden = !p; raiz.querySelector('#dpfl').textContent = p ? 'Fecha de entrega' : 'Fecha del depósito'; if (p) raiz.querySelector('#dpdet').focus(); };
   }
   function deshacer(h, main) {
-    App.confirmar('Deshacer depósito', 'El cheque N° ' + esc(h.numero) + ' de ' + esc(h.cliente) + ' por ' + App.plata(h.importe) + ' vuelve a la cartera.', 'Deshacer').then(function (ok) {
+    App.confirmar(h.estado === CH_PROV ? 'Deshacer pago a proveedor' : 'Deshacer depósito', 'El cheque N° ' + esc(h.numero) + ' de ' + esc(h.cliente) + ' por ' + App.plata(h.importe) + ' vuelve a la cartera.', 'Deshacer').then(function (ok) {
       if (!ok) return;
       App.api('cajas.cheque.deshacer', { clave: h.clave }).then(function () { App.toast('Listo, el cheque volvió a la cartera.'); recargarCajas(main); }).catch(function (e) { App.toast(e.message, true); });
     });
@@ -367,6 +372,7 @@
     return (d.chequesHist || []).filter(function (h) {
       if (st.chFil === 'cart' && h.estado !== 'En cartera') return false;
       if (st.chFil === 'dep' && h.estado !== 'Depositado') return false;
+      if (st.chFil === 'prov' && h.estado !== CH_PROV) return false;
       if (st.chFil === 'sal' && h.estado !== 'Salió de cartera') return false;
       return !q || App.norm([h.cliente, h.banco, h.numero, h.interno, h.cuit, h.destino].join(' ')).indexOf(q) >= 0;
     }).sort(function (a, b) { return (b.fdep || b.fecha || '').localeCompare(a.fdep || a.fecha || ''); });
@@ -374,16 +380,17 @@
   function pintarHistorial(el, d, main) {
     var all = d.chequesHist || [], l = filtrarHist(d);
     var s = function (f) { var x = all.filter(f); return [x.length, x.reduce(function (a, c) { return a + c.importe; }, 0)]; };
-    var tot = s(function () { return true; }), dp = s(function (h) { return h.estado === 'Depositado'; }), sa = s(function (h) { return h.estado === 'Salió de cartera'; }), ca = s(function (h) { return h.estado === 'En cartera'; });
+    var tot = s(function () { return true; }), dp = s(function (h) { return h.estado === 'Depositado'; }), pv = s(function (h) { return h.estado === CH_PROV; }), sa = s(function (h) { return h.estado === 'Salió de cartera'; }), ca = s(function (h) { return h.estado === 'En cartera'; });
     var kpi = function (t, v, cls) { return '<div class="kpi ' + (cls || '') + '"><div class="l">' + t + '</div><div class="v">' + App.plata(v[1]) + '</div><div class="s">' + v[0] + ' cheques</div></div>'; };
-    var fil = [['todos', 'Todos'], ['cart', 'En cartera'], ['dep', 'Depositados'], ['sal', 'Salieron de cartera']];
-    var html = tabsCheques(d) + '<div class="kpis">' + kpi('Todos los cheques', tot) + kpi('En cartera', ca) + kpi('Depositados (app)', dp, 'g') + kpi('Salieron de cartera', sa) + '</div>' +
+    var fil = [['todos', 'Todos'], ['cart', 'En cartera'], ['dep', 'Depositados'], ['prov', 'Pagos a proveedores'], ['sal', 'Salieron de cartera']];
+    var html = tabsCheques(d) + '<div class="kpis">' + kpi('Todos los cheques', tot) + kpi('En cartera', ca) + kpi('Depositados (app)', dp, 'g') + kpi('Pagos a proveedores', pv) + kpi('Salieron de cartera', sa) + '</div>' +
       '<div class="chips" id="chfil" style="margin-bottom:10px">' + fil.map(function (f) { return '<button class="chip sm ' + (st.chFil === f[0] ? 'on' : '') + '" data-f="' + f[0] + '">' + f[1] + '</button>'; }).join('') + '</div>';
     var ed = App.edita('cajas');
     if (!l.length) html += '<div class="card empty">No hay cheques para mostrar.</div>';
     else html += '<div class="card list">' + l.map(function (h, i) {
       var e = EST_CH[h.estado] || [h.estado, ''];
-      var extra = h.estado === 'Depositado' ? '<span>Depositado el ' + App.fecha(h.fdep) + ' en ' + esc(nomCaja(h.destino)) + (h.usuario ? ' (' + esc(h.usuario) + ')' : '') + '</span>' + (ed ? '<button class="btn sm ghost chdes" data-i="' + i + '">Deshacer</button>' : '')
+      var extra = h.estado === CH_PROV ? '<span>Entregado el ' + App.fecha(h.fdep) + ' a ' + esc(h.destino) + (h.usuario ? ' (' + esc(h.usuario) + ')' : '') + '</span>' + (ed ? '<button class="btn sm ghost chdes" data-i="' + i + '">Deshacer</button>' : '')
+        : h.estado === 'Depositado' ? '<span>Depositado el ' + App.fecha(h.fdep) + ' en ' + esc(nomCaja(h.destino)) + (h.usuario ? ' (' + esc(h.usuario) + ')' : '') + '</span>' + (ed ? '<button class="btn sm ghost chdes" data-i="' + i + '">Deshacer</button>' : '')
         : h.estado === 'Salió de cartera' ? '<span>Ya no figura en el Excel de cartera</span>' : '';
       return '<div class="row"><div class="t">' + esc(h.cliente) + ' <span class="tag ' + e[1] + '">' + e[0] + '</span></div><div class="a">' + App.plata(h.importe) + '</div>' +
         '<div class="m"><span>' + esc(h.banco) + ' N° ' + esc(h.numero) + '</span><span>Fecha ' + App.fecha(h.fecha) + '</span><span>' + (h.origen === 'Recibo app' ? 'Recibo ' + esc(h.interno) : 'Interno ' + esc(h.interno)) + '</span>' + extra + '</div></div>';
@@ -394,8 +401,8 @@
     App.$$('.chdes', el).forEach(function (b) { b.onclick = function () { deshacer(l[+b.dataset.i], main); }; });
   }
   function excelHistorial(d) {
-    App.excel('Historial de cheques ' + App.fecha(App.hoyISO()).replace(/\//g, '-'), [{ nombre: 'Historial', filas: [['N° interno', 'N° cheque', 'Fecha', 'Banco', 'Cliente', 'CUIT', 'Importe', 'Origen', 'Estado', 'Fecha depósito', 'Depositado en', 'Usuario']]
-      .concat(filtrarHist(d).map(function (h) { return [h.interno, h.numero, App.fecha(h.fecha), h.banco, h.cliente, h.cuit, h.importe, h.origen, h.estado, App.fecha(h.fdep), nomCaja(h.destino || ''), h.usuario]; })) }]);
+    App.excel('Historial de cheques ' + App.fecha(App.hoyISO()).replace(/\//g, '-'), [{ nombre: 'Historial', filas: [['N° interno', 'N° cheque', 'Fecha', 'Banco', 'Cliente', 'CUIT', 'Importe', 'Origen', 'Estado', 'Fecha depósito / entrega', 'Depositado en / entregado a', 'Usuario']]
+      .concat(filtrarHist(d).map(function (h) { return [h.interno, h.numero, App.fecha(h.fecha), h.banco, h.cliente, h.cuit, h.importe, h.origen, h.estado, App.fecha(h.fdep), h.estado === CH_PROV ? h.destino : nomCaja(h.destino || ''), h.usuario]; })) }]);
   }
 
   function detalleBcra(c, bcra) {
